@@ -342,9 +342,21 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
 // Get all users
 app.get("/api/users", authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query(
-      "SELECT id, name, email FROM users WHERE status = 'active'"
-    );
+    const result = await pool.query(`
+      SELECT 
+        u.id,
+        u.name,
+        u.email,
+        u.phone,
+        u.status,
+        u.last_login,
+        d.name as department_name,
+        r.role_name as role_name
+      FROM users u
+      LEFT JOIN departments d ON u.id_department = d.id
+      LEFT JOIN roles r ON u.id_role = r.id
+      ORDER BY u.name ASC
+    `);
     console.log('Fetched users:', result.rows);
     res.json(result.rows);
   } catch (error) {
@@ -511,6 +523,29 @@ app.put("/api/meetings/:id/cancel", authenticateToken, async (req, res) => {
   } catch (error) {
     console.error("Error cancelling meeting:", error);
     res.status(500).json({ error: "Failed to cancel meeting" });
+  }
+});
+
+// Get all departments
+app.get("/api/departments", authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query("SELECT id, name, description FROM departments ORDER BY name ASC");
+    console.log('Fetched departments:', result.rows);
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching departments:", error);
+    res.status(500).json({ error: "Failed to fetch departments" });
+  }
+});
+
+// Get all roles
+app.get("/api/roles", authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query("SELECT id, role_name as name FROM roles ORDER BY role_name ASC");
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching roles:", error);
+    res.status(500).json({ error: "Failed to fetch roles" });
   }
 });
 
