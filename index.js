@@ -549,6 +549,251 @@ app.get("/api/roles", authenticateToken, async (req, res) => {
   }
 });
 
+// Get meeting by ID
+app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const result = await pool.query(
+      `SELECT m.*, r.name as room_name, u.name as organizer_name
+       FROM meetings m
+       LEFT JOIN rooms r ON m.id_room = r.id
+       LEFT JOIN users u ON m.id_user_organizer = u.id
+       WHERE m.id = $1`,
+      [meetingId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Meeting not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error fetching meeting:", error);
+    res.status(500).json({ error: "Failed to fetch meeting" });
+  }
+});
+
+// Update meeting
+app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const { title, description, start_datetime, end_datetime, id_room, id_user_organizer } = req.body;
+
+    // Validate required fields
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_user_organizer) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    // Check if meeting exists
+    const checkResult = await pool.query(
+      "SELECT * FROM meetings WHERE id = $1",
+      [meetingId]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: "Meeting not found" });
+    }
+
+    // Check if room is available for the new time slot
+    const roomCheck = await pool.query(
+      `SELECT * FROM meetings 
+       WHERE id_room = $1 
+       AND id != $2
+       AND status = 'Confirmed'
+       AND (
+         (start_datetime <= $3 AND end_datetime > $3)
+         OR (start_datetime < $4 AND end_datetime >= $4)
+         OR (start_datetime >= $3 AND end_datetime <= $4)
+       )`,
+      [id_room, meetingId, start_datetime, end_datetime]
+    );
+
+    if (roomCheck.rows.length > 0) {
+      return res.status(400).json({ error: "Room is not available for the selected time" });
+    }
+
+    // Update meeting
+    const result = await pool.query(
+      `UPDATE meetings 
+       SET title = $1, 
+           description = $2, 
+           start_datetime = $3, 
+           end_datetime = $4, 
+           id_room = $5, 
+           id_user_organizer = $6
+       WHERE id = $7
+       RETURNING *`,
+      [title, description, start_datetime, end_datetime, id_room, id_user_organizer, meetingId]
+    );
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error updating meeting:", error);
+    res.status(500).json({ error: "Failed to update meeting" });
+  }
+});
+
+// Delete user
+app.delete('/api/users/:id', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.params.id;
+    
+    // Check if user exists
+    const [user] = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
+    if (user.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Delete user
+    await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+    res.json({ message: 'User deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting user:', error);
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
+});
+
+// Update user
+app.put('/api/users/:id', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.params.id;
+    const { name, email, password, id_department, id_role, status } = req.body;
+
+    // Check if user exists
+    const userCheckResult = await pool.query('SELECT id FROM users WHERE id = $1', [userId]);
+    if (userCheckResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Check if email is already taken by another user
+    if (email) {
+      const emailCheckResult = await pool.query(
+        'SELECT id FROM users WHERE email = $1 AND id != $2',
+        [email, userId]
+      );
+      if (emailCheckResult.rows.length > 0) {
+        return res.status(400).json({ error: 'Email already taken' });
+      }
+    }
+
+    // Prepare update data
+    const updateFields = [];
+    const updateValues = [];
+    let paramCount = 1;
+
+    if (name) {
+      updateFields.push(`name = $${paramCount}`);
+      updateValues.push(name);
+      paramCount++;
+    }
+    if (email) {
+      updateFields.push(`email = $${paramCount}`);
+      updateValues.push(email);
+      paramCount++;
+    }
+    if (password) {
+      const hashedPassword = await bcrypt.hash(password, 10);
+      updateFields.push(`password = $${paramCount}`);
+      updateValues.push(hashedPassword);
+      paramCount++;
+    }
+    if (id_department) {
+      updateFields.push(`id_department = $${paramCount}`);
+      updateValues.push(id_department);
+      paramCount++;
+    }
+    if (id_role) {
+      updateFields.push(`id_role = $${paramCount}`);
+      updateValues.push(id_role);
+      paramCount++;
+    }
+    if (status !== undefined) {
+      updateFields.push(`status = $${paramCount}`);
+      updateValues.push(status);
+      paramCount++;
+    }
+
+    if (updateFields.length === 0) {
+      return res.status(400).json({ error: 'No fields to update' });
+    }
+
+    // Add user ID to the end of values array
+    updateValues.push(userId);
+
+    // Construct and execute update query
+    const updateQuery = `
+      UPDATE users 
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramCount}
+      RETURNING id, name, email, id_department, id_role, status
+    `;
+
+    const updateResult = await pool.query(updateQuery, updateValues);
+
+    if (updateResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json({
+      message: 'User updated successfully',
+      user: updateResult.rows[0]
+    });
+  } catch (error) {
+    console.error('Error updating user:', error);
+    res.status(500).json({ 
+      error: 'Failed to update user',
+      details: error.message 
+    });
+  }
+});
+
+// Get single user
+app.get('/api/users/:id', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.params.id;
+    console.log('Fetching user with ID:', userId);
+
+    // First check if user exists
+    const userCheckResult = await pool.query('SELECT id FROM users WHERE id = $1', [userId]);
+    if (userCheckResult.rows.length === 0) {
+      console.log('User not found with ID:', userId);
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Then get full user details with joins
+    const userResult = await pool.query(
+      `SELECT 
+        u.id,
+        u.name,
+        u.email,
+        u.id_department,
+        u.id_role,
+        u.status,
+        u.last_login,
+        d.name as department_name,
+        r.role_name as role_name
+       FROM users u 
+       LEFT JOIN departments d ON u.id_department = d.id 
+       LEFT JOIN roles r ON u.id_role = r.id 
+       WHERE u.id = $1`,
+      [userId]
+    );
+    
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    console.log('User data retrieved:', userResult.rows[0]);
+    res.json(userResult.rows[0]);
+  } catch (error) {
+    console.error('Error in GET /api/users/:id:', error);
+    res.status(500).json({ 
+      error: 'Failed to fetch user',
+      details: error.message 
+    });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });
