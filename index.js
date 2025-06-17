@@ -108,15 +108,43 @@ app.get("/api/meetings", authenticateToken, async (req, res) => {
 
 app.post("/api/meetings", authenticateToken, async (req, res) => {
   try {
-    const { title, description, start_datetime, end_datetime, id_room } = req.body;
-    const result = await pool.query(
-      "INSERT INTO meetings (title, description, start_datetime, end_datetime, id_room, id_user_organizer) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
-      [title, description, start_datetime, end_datetime, id_room, req.user.id]
+    const { title, description, start_datetime, end_datetime, id_room, pic_id } = req.body;
+    
+    // Validate required fields
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || !pic_id) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    // Check if room is available
+    const roomCheck = await pool.query(
+      `SELECT * FROM meetings 
+       WHERE id_room = $1 
+       AND status = 'Confirmed'
+       AND (
+         (start_datetime <= $2 AND end_datetime > $2)
+         OR (start_datetime < $3 AND end_datetime >= $3)
+         OR (start_datetime >= $2 AND end_datetime <= $3)
+       )`,
+      [id_room, start_datetime, end_datetime]
     );
-    res.json(result.rows[0]);
+
+    if (roomCheck.rows.length > 0) {
+      return res.status(400).json({ error: "Room is not available for the selected time" });
+    }
+
+    // Create meeting with confirmed status
+    const result = await pool.query(
+      `INSERT INTO meetings 
+       (title, description, start_datetime, end_datetime, id_room, id_user_organizer, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, 'Confirmed') 
+       RETURNING *`,
+      [title, description, start_datetime, end_datetime, id_room, pic_id]
+    );
+
+    res.status(201).json(result.rows[0]);
   } catch (error) {
     console.error("Error creating meeting:", error);
-    res.status(500).json({ error: "Error creating meeting" });
+    res.status(500).json({ error: "Failed to create meeting" });
   }
 });
 
@@ -315,9 +343,9 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
 app.get("/api/users", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      "SELECT id, name, email FROM users WHERE id != $1",
-      [req.user.id] // Exclude current user
+      "SELECT id, name, email FROM users WHERE status = 'active'"
     );
+    console.log('Fetched users:', result.rows);
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching users:", error);
@@ -384,6 +412,106 @@ app.post("/api/meetings/:id/attendees", authenticateToken, async (req, res) => {
 // Test endpoint
 app.get("/test", (req, res) => {
   res.json({ message: "Server is running" });
+});
+
+app.post("/api/users", authenticateToken, async (req, res) => {
+  try {
+    const { name, email, password, phone, id_department, id_role } = req.body;
+
+    // Validate required fields
+    if (!name || !email || !password || !phone || !id_department || !id_role) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    // Check if email already exists
+    const emailCheck = await pool.query(
+      "SELECT * FROM users WHERE email = $1",
+      [email]
+    );
+
+    if (emailCheck.rows.length > 0) {
+      return res.status(400).json({ error: "Email already exists" });
+    }
+
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    // Create user
+    const result = await pool.query(
+      `INSERT INTO users 
+       (name, email, password, phone, id_department, id_role, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, 'active') 
+       RETURNING id, name, email, phone, id_department, id_role, status`,
+      [name, email, hashedPassword, phone, id_department, id_role]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error("Error creating user:", error);
+    res.status(500).json({ error: "Failed to create user" });
+  }
+});
+
+// Get meeting schedule
+app.get("/api/meetings/schedule", authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT 
+        m.id, m.title, m.description, m.start_datetime, m.end_datetime,
+        r.name as room_name,
+        u.name as organizer_name,
+        m.status
+       FROM meetings m
+       LEFT JOIN rooms r ON m.id_room = r.id
+       LEFT JOIN users u ON m.id_user_organizer = u.id
+       WHERE m.start_datetime >= CURRENT_TIMESTAMP
+       AND m.status = 'Confirmed'
+       ORDER BY m.start_datetime ASC`
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching meeting schedule:", error);
+    res.status(500).json({ error: "Failed to fetch meeting schedule" });
+  }
+});
+
+// Cancel meeting endpoint
+app.put("/api/meetings/:id/cancel", authenticateToken, async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const userId = req.user.id;
+
+    // Check if meeting exists and belongs to the user
+    const checkResult = await pool.query(
+      "SELECT * FROM meetings WHERE id = $1 AND id_user_organizer = $2",
+      [meetingId, userId]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ 
+        error: "Meeting not found or you don't have permission to cancel it" 
+      });
+    }
+
+    // Update meeting status to cancelled
+    const result = await pool.query(
+      "UPDATE meetings SET status = 'Cancelled' WHERE id = $1 AND id_user_organizer = $2 RETURNING *",
+      [meetingId, userId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(500).json({ error: "Failed to cancel meeting" });
+    }
+
+    res.json({ 
+      message: "Meeting cancelled successfully",
+      meeting: result.rows[0]
+    });
+  } catch (error) {
+    console.error("Error cancelling meeting:", error);
+    res.status(500).json({ error: "Failed to cancel meeting" });
+  }
 });
 
 app.listen(port, () => {

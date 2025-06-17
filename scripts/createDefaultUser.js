@@ -1,5 +1,5 @@
 const pool = require('../config/db');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 
 async function createDefaultUser() {
   try {
@@ -9,8 +9,8 @@ async function createDefaultUser() {
 
     const id_department = 1; // pastikan department 'IT' ada
     const id_role = 1;       // pastikan role 'Super Admin' ada
-    const name = 'Admin';
-    const phone = '08123456789';
+    const name = 'Jamal';
+    const phone = '01234567891';
     const status = 'active';
 
     const query = `
@@ -21,8 +21,9 @@ async function createDefaultUser() {
         email,
         password,
         phone,
-        status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        status,
+        last_login
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
       RETURNING *;
     `;
 
