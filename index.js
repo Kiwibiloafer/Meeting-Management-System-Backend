@@ -85,13 +85,11 @@ app.post("/api/auth/login", async (req, res) => {
 app.get("/api/meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.email as organizer_email 
+      `SELECT m.*, r.name as room_name, u.name as organizer_name 
        FROM meetings m 
        JOIN rooms r ON m.id_room = r.id 
        JOIN users u ON m.id_user_organizer = u.id 
-       WHERE m.id_user_organizer = $1
-       ORDER BY m.start_datetime DESC`,
-      [req.user.id]
+       ORDER BY m.start_datetime DESC`
     );
     res.json(result.rows);
   } catch (error) {

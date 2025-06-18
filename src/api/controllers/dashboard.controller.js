@@ -3,7 +3,7 @@ const pool = require('../../config/db');
 exports.getUpcomingMeetings = async (req, res) => {
   try {
     const query = `
-      SELECT m.*, r.name as room_name, u.email as organizer_email
+      SELECT m.*, r.name as room_name, u.name as organizer_name
       FROM meetings m
       JOIN rooms r ON m.id_room = r.id
       JOIN users u ON m.id_user_organizer = u.id
@@ -26,7 +26,7 @@ exports.getUpcomingMeetings = async (req, res) => {
 exports.getTodayMeetings = async (req, res) => {
   try {
     const query = `
-      SELECT m.*, r.name as room_name, u.email as organizer_email
+      SELECT m.*, r.name as room_name, u.name as organizer_name
       FROM meetings m
       JOIN rooms r ON m.id_room = r.id
       JOIN users u ON m.id_user_organizer = u.id
