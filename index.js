@@ -48,13 +48,13 @@ const authenticateToken = (req, res, next) => {
 
 app.post("/api/auth/register", async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password, NIPP, username, phone, id_department, id_role } = req.body;
     const hashedPassword = await bcrypt.hash(password, 10);
     const result = await pool.query(
-      "INSERT INTO users (name, email, password, id_role) VALUES ($1, $2, $3, $4) RETURNING *",
-      [name, email, hashedPassword, 3] // 3 is the default role ID for regular users
+      "INSERT INTO users (name, email, password, NIPP, username, phone, id_department, id_role, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active') RETURNING *",
+      [name, email, hashedPassword, NIPP, username, phone, id_department, id_role]
     );
-    const token = jwt.sign({ id: result.rows[0].id }, JWT_SECRET);
+    const token = jwt.sign({ id: result.rows[0].id_user }, JWT_SECRET);
     res.json({ token });
   } catch (error) {
     console.error("Registration error:", error);
@@ -74,7 +74,7 @@ app.post("/api/auth/login", async (req, res) => {
     if (!validPassword) {
       return res.status(401).json({ error: "Invalid credentials" });
     }
-    const token = jwt.sign({ id: user.id }, JWT_SECRET);
+    const token = jwt.sign({ id: user.id_user }, JWT_SECRET);
     res.json({ token });
   } catch (error) {
     console.error("Login error:", error);
@@ -85,10 +85,11 @@ app.post("/api/auth/login", async (req, res) => {
 app.get("/api/meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.name as organizer_name 
+      `SELECT m.*, r.name as room_name, u.name as organizer_name, pic.name as pic_name
        FROM meetings m 
-       JOIN rooms r ON m.id_room = r.id 
-       JOIN users u ON m.id_user_organizer = u.id 
+       JOIN rooms r ON m.id_room = r.id_room 
+       JOIN users u ON m.id_user = u.id_user 
+       LEFT JOIN users pic ON m.id_pic = pic.id_user
        ORDER BY m.start_datetime DESC`
     );
     res.json(result.rows);
@@ -106,10 +107,10 @@ app.get("/api/meetings", authenticateToken, async (req, res) => {
 
 app.post("/api/meetings", authenticateToken, async (req, res) => {
   try {
-    const { title, description, start_datetime, end_datetime, id_room, pic_id } = req.body;
+    const { title, description, start_datetime, end_datetime, id_room, id_pic } = req.body;
     
     // Validate required fields
-    if (!title || !description || !start_datetime || !end_datetime || !id_room || !pic_id) {
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_pic) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -117,7 +118,7 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
     const roomCheck = await pool.query(
       `SELECT * FROM meetings 
        WHERE id_room = $1 
-       AND status = 'Confirmed'
+       AND status = 'confirmed'
        AND (
          (start_datetime <= $2 AND end_datetime > $2)
          OR (start_datetime < $3 AND end_datetime >= $3)
@@ -133,10 +134,10 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
     // Create meeting with confirmed status
     const result = await pool.query(
       `INSERT INTO meetings 
-       (title, description, start_datetime, end_datetime, id_room, id_user_organizer, status) 
-       VALUES ($1, $2, $3, $4, $5, $6, 'Confirmed') 
+       (title, description, start_datetime, end_datetime, id_room, id_user, id_pic, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed') 
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, pic_id]
+      [title, description, start_datetime, end_datetime, id_room, req.user.id, id_pic]
     );
 
     res.status(201).json(result.rows[0]);
@@ -148,7 +149,12 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
 
 app.get("/api/rooms", authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query("SELECT * FROM rooms");
+    const result = await pool.query(`
+      SELECT r.*, f.name as facility_name 
+      FROM rooms r 
+      LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+      ORDER BY r.name ASC
+    `);
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching rooms:", error);
@@ -160,11 +166,13 @@ app.get("/api/rooms", authenticateToken, async (req, res) => {
 app.get("/api/dashboard/upcoming-meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.email as organizer_email 
+      `SELECT m.*, r.name as room_name, u.email as organizer_email, pic.name as pic_name
        FROM meetings m 
-       JOIN rooms r ON m.id_room = r.id 
-       JOIN users u ON m.id_user_organizer = u.id 
+       JOIN rooms r ON m.id_room = r.id_room 
+       JOIN users u ON m.id_user = u.id_user 
+       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE m.start_datetime > NOW() 
+       AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC 
        LIMIT 5`
     );
@@ -178,11 +186,13 @@ app.get("/api/dashboard/upcoming-meetings", authenticateToken, async (req, res) 
 app.get("/api/dashboard/today-meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.email as organizer_email 
+      `SELECT m.*, r.name as room_name, u.email as organizer_email, pic.name as pic_name
        FROM meetings m 
-       JOIN rooms r ON m.id_room = r.id 
-       JOIN users u ON m.id_user_organizer = u.id 
+       JOIN rooms r ON m.id_room = r.id_room 
+       JOIN users u ON m.id_user = u.id_user 
+       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE DATE(m.start_datetime) = CURRENT_DATE 
+       AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC`
     );
     res.json(result.rows);
@@ -195,9 +205,10 @@ app.get("/api/dashboard/today-meetings", authenticateToken, async (req, res) => 
 app.get("/api/dashboard/available-rooms", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT r.* 
+      `SELECT r.*, f.name as facility_name
        FROM rooms r 
-       WHERE r.status = 'Available' 
+       LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+       WHERE r.status = 'available' 
        ORDER BY r.name ASC`
     );
     res.json(result.rows);
@@ -223,7 +234,7 @@ app.delete("/api/meetings/:id", authenticateToken, async (req, res) => {
 
     // First check if the meeting exists and belongs to the user
     const checkResult = await pool.query(
-      "SELECT * FROM meetings WHERE id = $1 AND id_user_organizer = $2",
+      "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
       [meetingId, userId]
     );
 
@@ -247,16 +258,9 @@ app.delete("/api/meetings/:id", authenticateToken, async (req, res) => {
       // Delete all related records
       console.log('Deleting related records for meeting:', meetingId);
 
-      // Delete meeting attendees
-      const attendeesResult = await client.query(
-        "DELETE FROM meeting_attendees WHERE id_meeting = $1 RETURNING *",
-        [meetingId]
-      );
-      console.log('Deleted meeting attendees:', attendeesResult.rows.length);
-
       // Finally delete the meeting
       const deleteResult = await client.query(
-        "DELETE FROM meetings WHERE id = $1 AND id_user_organizer = $2 RETURNING *",
+        "DELETE FROM meetings WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
         [meetingId, userId]
       );
 
@@ -264,8 +268,7 @@ app.delete("/api/meetings/:id", authenticateToken, async (req, res) => {
 
       console.log('Delete result:', {
         success: deleteResult.rows.length > 0,
-        deletedMeeting: deleteResult.rows[0],
-        deletedAttendees: attendeesResult.rows.length
+        deletedMeeting: deleteResult.rows[0]
       });
 
       if (deleteResult.rows.length === 0) {
@@ -277,8 +280,7 @@ app.delete("/api/meetings/:id", authenticateToken, async (req, res) => {
 
       res.json({ 
         message: "Meeting and all related data deleted successfully",
-        deletedMeeting: deleteResult.rows[0],
-        deletedAttendees: attendeesResult.rows.length
+        deletedMeeting: deleteResult.rows[0]
       });
     } catch (error) {
       await client.query('ROLLBACK');
@@ -314,9 +316,10 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
 
     // Get all rooms that are not booked during the specified time
     const result = await pool.query(
-      `SELECT r.* 
+      `SELECT r.*, f.name as facility_name
        FROM rooms r 
-       WHERE r.id NOT IN (
+       LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+       WHERE r.id_room NOT IN (
          SELECT DISTINCT m.id_room 
          FROM meetings m 
          WHERE (
@@ -324,8 +327,9 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
            (m.start_datetime < $2 AND m.end_datetime >= $2) OR
            (m.start_datetime >= $1 AND m.end_datetime <= $2)
          )
+         AND m.status = 'confirmed'
        )
-       AND r.status = 'Available'
+       AND r.status = 'available'
        ORDER BY r.name ASC`,
       [start, end]
     );
@@ -342,17 +346,19 @@ app.get("/api/users", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT 
-        u.id,
+        u.id_user,
         u.name,
         u.email,
         u.phone,
         u.status,
         u.last_login,
+        u.NIPP,
+        u.username,
         d.name as department_name,
         r.role_name as role_name
       FROM users u
-      LEFT JOIN departments d ON u.id_department = d.id
-      LEFT JOIN roles r ON u.id_role = r.id
+      LEFT JOIN departments d ON u.id_department = d.id_department
+      LEFT JOIN roles r ON u.id_role = r.id_role
       ORDER BY u.name ASC
     `);
     console.log('Fetched users:', result.rows);
@@ -363,62 +369,6 @@ app.get("/api/users", authenticateToken, async (req, res) => {
   }
 });
 
-// Add attendees to a meeting
-app.post("/api/meetings/:id/attendees", authenticateToken, async (req, res) => {
-  try {
-    const meetingId = parseInt(req.params.id);
-    const { attendees } = req.body;
-
-    // Check if meeting exists and belongs to the user
-    const meetingResult = await pool.query(
-      "SELECT * FROM meetings WHERE id = $1 AND id_user_organizer = $2",
-      [meetingId, req.user.id]
-    );
-
-    if (meetingResult.rows.length === 0) {
-      return res.status(404).json({ 
-        error: "Meeting not found or you don't have permission to modify it" 
-      });
-    }
-
-    // Start a transaction
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
-      // Delete existing attendees
-      await client.query(
-        "DELETE FROM meeting_attendees WHERE id_meeting = $1",
-        [meetingId]
-      );
-
-      // Add new attendees
-      for (const userId of attendees) {
-        await client.query(
-          "INSERT INTO meeting_attendees (id_meeting, id_user) VALUES ($1, $2)",
-          [meetingId, userId]
-        );
-      }
-
-      await client.query('COMMIT');
-
-      res.json({ 
-        message: "Attendees added successfully",
-        meetingId,
-        attendeeCount: attendees.length
-      });
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release();
-    }
-  } catch (error) {
-    console.error("Error adding attendees:", error);
-    res.status(500).json({ error: "Failed to add attendees" });
-  }
-});
-
 // Test endpoint
 app.get("/test", (req, res) => {
   res.json({ message: "Server is running" });
@@ -426,10 +376,10 @@ app.get("/test", (req, res) => {
 
 app.post("/api/users", authenticateToken, async (req, res) => {
   try {
-    const { name, email, password, phone, id_department, id_role } = req.body;
+    const { name, email, password, phone, id_department, id_role, NIPP, username } = req.body;
 
     // Validate required fields
-    if (!name || !email || !password || !phone || !id_department || !id_role) {
+    if (!name || !email || !password || !phone || !id_department || !id_role || !NIPP || !username) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -449,10 +399,10 @@ app.post("/api/users", authenticateToken, async (req, res) => {
     // Create user
     const result = await pool.query(
       `INSERT INTO users 
-       (name, email, password, phone, id_department, id_role, status) 
-       VALUES ($1, $2, $3, $4, $5, $6, 'active') 
-       RETURNING id, name, email, phone, id_department, id_role, status`,
-      [name, email, hashedPassword, phone, id_department, id_role]
+       (name, email, password, phone, id_department, id_role, NIPP, username, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active') 
+       RETURNING id_user, name, email, phone, id_department, id_role, NIPP, username, status`,
+      [name, email, hashedPassword, phone, id_department, id_role, NIPP, username]
     );
 
     res.status(201).json(result.rows[0]);
@@ -467,15 +417,17 @@ app.get("/api/meetings/schedule", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT 
-        m.id, m.title, m.description, m.start_datetime, m.end_datetime,
+        m.id_meeting, m.title, m.description, m.start_datetime, m.end_datetime,
         r.name as room_name,
         u.name as organizer_name,
+        pic.name as pic_name,
         m.status
        FROM meetings m
-       LEFT JOIN rooms r ON m.id_room = r.id
-       LEFT JOIN users u ON m.id_user_organizer = u.id
+       LEFT JOIN rooms r ON m.id_room = r.id_room
+       LEFT JOIN users u ON m.id_user = u.id_user
+       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE m.start_datetime >= CURRENT_TIMESTAMP
-       AND m.status = 'Confirmed'
+       AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC`
     );
 
@@ -494,7 +446,7 @@ app.put("/api/meetings/:id/cancel", authenticateToken, async (req, res) => {
 
     // Check if meeting exists and belongs to the user
     const checkResult = await pool.query(
-      "SELECT * FROM meetings WHERE id = $1 AND id_user_organizer = $2",
+      "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
       [meetingId, userId]
     );
 
@@ -506,7 +458,7 @@ app.put("/api/meetings/:id/cancel", authenticateToken, async (req, res) => {
 
     // Update meeting status to cancelled
     const result = await pool.query(
-      "UPDATE meetings SET status = 'Cancelled' WHERE id = $1 AND id_user_organizer = $2 RETURNING *",
+      "UPDATE meetings SET status = 'canceled' WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
       [meetingId, userId]
     );
 
@@ -527,7 +479,7 @@ app.put("/api/meetings/:id/cancel", authenticateToken, async (req, res) => {
 // Get all departments
 app.get("/api/departments", authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query("SELECT id, name, description FROM departments ORDER BY name ASC");
+    const result = await pool.query("SELECT id_department, name, description FROM departments ORDER BY name ASC");
     console.log('Fetched departments:', result.rows);
     res.json(result.rows);
   } catch (error) {
@@ -539,11 +491,22 @@ app.get("/api/departments", authenticateToken, async (req, res) => {
 // Get all roles
 app.get("/api/roles", authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query("SELECT id, role_name as name FROM roles ORDER BY role_name ASC");
+    const result = await pool.query("SELECT id_role, role_name as name FROM roles ORDER BY role_name ASC");
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching roles:", error);
     res.status(500).json({ error: "Failed to fetch roles" });
+  }
+});
+
+// Get all facilities
+app.get("/api/facilities", authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query("SELECT id_facilities, name FROM facilities ORDER BY name ASC");
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching facilities:", error);
+    res.status(500).json({ error: "Failed to fetch facilities" });
   }
 });
 
@@ -552,11 +515,12 @@ app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.name as organizer_name
+      `SELECT m.*, r.name as room_name, u.name as organizer_name, pic.name as pic_name
        FROM meetings m
-       LEFT JOIN rooms r ON m.id_room = r.id
-       LEFT JOIN users u ON m.id_user_organizer = u.id
-       WHERE m.id = $1`,
+       LEFT JOIN rooms r ON m.id_room = r.id_room
+       LEFT JOIN users u ON m.id_user = u.id_user
+       LEFT JOIN users pic ON m.id_pic = pic.id_user
+       WHERE m.id_meeting = $1`,
       [meetingId]
     );
 
@@ -575,16 +539,16 @@ app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
 app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
-    const { title, description, start_datetime, end_datetime, id_room, id_user_organizer } = req.body;
+    const { title, description, start_datetime, end_datetime, id_room, id_pic } = req.body;
 
     // Validate required fields
-    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_user_organizer) {
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_pic) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
     // Check if meeting exists
     const checkResult = await pool.query(
-      "SELECT * FROM meetings WHERE id = $1",
+      "SELECT * FROM meetings WHERE id_meeting = $1",
       [meetingId]
     );
 
@@ -596,8 +560,8 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
     const roomCheck = await pool.query(
       `SELECT * FROM meetings 
        WHERE id_room = $1 
-       AND id != $2
-       AND status = 'Confirmed'
+       AND id_meeting != $2
+       AND status = 'confirmed'
        AND (
          (start_datetime <= $3 AND end_datetime > $3)
          OR (start_datetime < $4 AND end_datetime >= $4)
@@ -618,10 +582,10 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
            start_datetime = $3, 
            end_datetime = $4, 
            id_room = $5, 
-           id_user_organizer = $6
-       WHERE id = $7
+           id_pic = $6
+       WHERE id_meeting = $7
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, id_user_organizer, meetingId]
+      [title, description, start_datetime, end_datetime, id_room, id_pic, meetingId]
     );
 
     res.json(result.rows[0]);
@@ -637,13 +601,13 @@ app.delete('/api/users/:id', authenticateToken, async (req, res) => {
     const userId = req.params.id;
     
     // Check if user exists
-    const [user] = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
-    if (user.length === 0) {
+    const userCheckResult = await pool.query('SELECT * FROM users WHERE id_user = $1', [userId]);
+    if (userCheckResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
 
     // Delete user
-    await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+    await pool.query('DELETE FROM users WHERE id_user = $1', [userId]);
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
     console.error('Error deleting user:', error);
@@ -655,10 +619,10 @@ app.delete('/api/users/:id', authenticateToken, async (req, res) => {
 app.put('/api/users/:id', authenticateToken, async (req, res) => {
   try {
     const userId = req.params.id;
-    const { name, email, password, id_department, id_role, status } = req.body;
+    const { name, email, password, id_department, id_role, status, NIPP, username, phone } = req.body;
 
     // Check if user exists
-    const userCheckResult = await pool.query('SELECT id FROM users WHERE id = $1', [userId]);
+    const userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
     if (userCheckResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
@@ -666,7 +630,7 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
     // Check if email is already taken by another user
     if (email) {
       const emailCheckResult = await pool.query(
-        'SELECT id FROM users WHERE email = $1 AND id != $2',
+        'SELECT id_user FROM users WHERE email = $1 AND id_user != $2',
         [email, userId]
       );
       if (emailCheckResult.rows.length > 0) {
@@ -710,6 +674,21 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
       updateValues.push(status);
       paramCount++;
     }
+    if (NIPP) {
+      updateFields.push(`NIPP = $${paramCount}`);
+      updateValues.push(NIPP);
+      paramCount++;
+    }
+    if (username) {
+      updateFields.push(`username = $${paramCount}`);
+      updateValues.push(username);
+      paramCount++;
+    }
+    if (phone) {
+      updateFields.push(`phone = $${paramCount}`);
+      updateValues.push(phone);
+      paramCount++;
+    }
 
     if (updateFields.length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -722,8 +701,8 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
     const updateQuery = `
       UPDATE users 
       SET ${updateFields.join(', ')}
-      WHERE id = $${paramCount}
-      RETURNING id, name, email, id_department, id_role, status
+      WHERE id_user = $${paramCount}
+      RETURNING id_user, name, email, id_department, id_role, status, NIPP, username, phone
     `;
 
     const updateResult = await pool.query(updateQuery, updateValues);
@@ -752,7 +731,7 @@ app.get('/api/users/:id', authenticateToken, async (req, res) => {
     console.log('Fetching user with ID:', userId);
 
     // First check if user exists
-    const userCheckResult = await pool.query('SELECT id FROM users WHERE id = $1', [userId]);
+    const userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
     if (userCheckResult.rows.length === 0) {
       console.log('User not found with ID:', userId);
       return res.status(404).json({ error: 'User not found' });
@@ -761,19 +740,22 @@ app.get('/api/users/:id', authenticateToken, async (req, res) => {
     // Then get full user details with joins
     const userResult = await pool.query(
       `SELECT 
-        u.id,
+        u.id_user,
         u.name,
         u.email,
         u.id_department,
         u.id_role,
         u.status,
         u.last_login,
+        u.NIPP,
+        u.username,
+        u.phone,
         d.name as department_name,
         r.role_name as role_name
        FROM users u 
-       LEFT JOIN departments d ON u.id_department = d.id 
-       LEFT JOIN roles r ON u.id_role = r.id 
-       WHERE u.id = $1`,
+       LEFT JOIN departments d ON u.id_department = d.id_department 
+       LEFT JOIN roles r ON u.id_role = r.id_role 
+       WHERE u.id_user = $1`,
       [userId]
     );
     
