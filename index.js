@@ -150,15 +150,66 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
 app.get("/api/rooms", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT r.*, f.name as facility_name 
+      SELECT r.*, 
+             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
       FROM rooms r 
-      LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+      LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
+        string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
+      )
+      GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.location, r.status
       ORDER BY r.name ASC
     `);
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching rooms:", error);
     res.status(500).json({ error: "Error fetching rooms" });
+  }
+});
+
+// Delete room endpoint
+app.delete("/api/rooms/:id", authenticateToken, async (req, res) => {
+  try {
+    const roomId = parseInt(req.params.id);
+    
+    // Check if room exists
+    const roomCheck = await pool.query(
+      "SELECT * FROM rooms WHERE id_room = $1",
+      [roomId]
+    );
+
+    if (roomCheck.rows.length === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    // Check if room has any meetings
+    const meetingCheck = await pool.query(
+      "SELECT * FROM meetings WHERE id_room = $1",
+      [roomId]
+    );
+
+    if (meetingCheck.rows.length > 0) {
+      return res.status(400).json({ 
+        error: "Cannot delete room. Room has associated meetings. Please delete or reschedule meetings first." 
+      });
+    }
+
+    // Delete the room
+    const deleteResult = await pool.query(
+      "DELETE FROM rooms WHERE id_room = $1 RETURNING *",
+      [roomId]
+    );
+
+    if (deleteResult.rows.length === 0) {
+      return res.status(500).json({ error: "Failed to delete room" });
+    }
+
+    res.json({ 
+      message: "Room deleted successfully",
+      deletedRoom: deleteResult.rows[0]
+    });
+  } catch (error) {
+    console.error("Error deleting room:", error);
+    res.status(500).json({ error: "Failed to delete room" });
   }
 });
 
@@ -205,10 +256,14 @@ app.get("/api/dashboard/today-meetings", authenticateToken, async (req, res) => 
 app.get("/api/dashboard/available-rooms", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT r.*, f.name as facility_name
+      `SELECT r.*, 
+             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
        FROM rooms r 
-       LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+       LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
+         string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
+       )
        WHERE r.status = 'available' 
+       GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.location, r.status
        ORDER BY r.name ASC`
     );
     res.json(result.rows);
@@ -316,9 +371,12 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
 
     // Get all rooms that are not booked during the specified time
     const result = await pool.query(
-      `SELECT r.*, f.name as facility_name
+      `SELECT r.*, 
+             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
        FROM rooms r 
-       LEFT JOIN facilities f ON r.id_facilities = f.id_facilities
+       LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
+         string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
+       )
        WHERE r.id_room NOT IN (
          SELECT DISTINCT m.id_room 
          FROM meetings m 
@@ -330,6 +388,7 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
          AND m.status = 'confirmed'
        )
        AND r.status = 'available'
+       GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.location, r.status
        ORDER BY r.name ASC`,
       [start, end]
     );
@@ -372,6 +431,21 @@ app.get("/api/users", authenticateToken, async (req, res) => {
 // Test endpoint
 app.get("/test", (req, res) => {
   res.json({ message: "Server is running" });
+});
+
+// Dummy data endpoint untuk testing
+app.post("/api/dummy/fill-rooms", authenticateToken, async (req, res) => {
+  try {
+    // Update rooms dengan facilities yang sesuai
+    await pool.query("UPDATE rooms SET id_facilities = '1,2' WHERE id_room = 1"); // Meeting Room A: Projector + Whiteboard
+    await pool.query("UPDATE rooms SET id_facilities = '2,3,4' WHERE id_room = 2"); // Meeting Room B: Whiteboard + Video Conference + AC
+    await pool.query("UPDATE rooms SET id_facilities = '3,4' WHERE id_room = 3"); // Meeting Room C: Video Conference + AC
+    
+    res.json({ message: "Rooms facilities updated successfully" });
+  } catch (error) {
+    console.error("Error updating rooms:", error);
+    res.status(500).json({ error: "Failed to update rooms" });
+  }
 });
 
 app.post("/api/users", authenticateToken, async (req, res) => {
@@ -771,6 +845,92 @@ app.get('/api/users/:id', authenticateToken, async (req, res) => {
       error: 'Failed to fetch user',
       details: error.message 
     });
+  }
+});
+
+// Add new room endpoint
+app.post("/api/rooms", authenticateToken, async (req, res) => {
+  try {
+    const { name, capacity, location, status, id_facilities } = req.body;
+    if (!name || !capacity || !location || !status || !id_facilities) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+    // id_facilities: string, e.g. "1,2,3"
+    await pool.query(
+      `INSERT INTO rooms (name, capacity, location, status, id_facilities)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [name, capacity, location, status, id_facilities]
+    );
+    res.status(201).json({ message: "Room created successfully" });
+  } catch (error) {
+    console.error("Error creating room:", error);
+    res.status(500).json({ error: "Failed to create room" });
+  }
+});
+
+// Get room by ID
+app.get("/api/rooms/:id", authenticateToken, async (req, res) => {
+  try {
+    const roomId = parseInt(req.params.id);
+    const result = await pool.query(
+      `SELECT r.*, 
+             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
+       FROM rooms r 
+       LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
+         string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
+       )
+       WHERE r.id_room = $1
+       GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.location, r.status`,
+      [roomId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error fetching room:", error);
+    res.status(500).json({ error: "Failed to fetch room" });
+  }
+});
+
+// Update room endpoint
+app.put("/api/rooms/:id", authenticateToken, async (req, res) => {
+  try {
+    const roomId = parseInt(req.params.id);
+    const { name, capacity, location, status, id_facilities } = req.body;
+    
+    if (!name || !capacity || !location || !status || !id_facilities) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    // Check if room exists
+    const checkResult = await pool.query(
+      "SELECT * FROM rooms WHERE id_room = $1",
+      [roomId]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: "Room not found" });
+    }
+
+    // Update the room
+    const result = await pool.query(
+      `UPDATE rooms 
+       SET name = $1, capacity = $2, location = $3, status = $4, id_facilities = $5
+       WHERE id_room = $6
+       RETURNING *`,
+      [name, capacity, location, status, id_facilities, roomId]
+    );
+
+    res.json({ 
+      message: "Room updated successfully",
+      room: result.rows[0]
+    });
+  } catch (error) {
+    console.error("Error updating room:", error);
+    res.status(500).json({ error: "Failed to update room" });
   }
 });
 
