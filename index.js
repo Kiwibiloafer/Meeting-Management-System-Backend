@@ -170,6 +170,10 @@ app.get("/api/rooms", authenticateToken, async (req, res) => {
 app.delete("/api/rooms/:id", authenticateToken, async (req, res) => {
   try {
     const roomId = parseInt(req.params.id);
+    if (isNaN(roomId)) {
+      console.error('Invalid room id (DELETE):', req.params.id);
+      return res.status(400).json({ error: "Invalid room id" });
+    }
     
     // Check if room exists
     const roomCheck = await pool.query(
@@ -277,6 +281,10 @@ app.get("/api/dashboard/available-rooms", authenticateToken, async (req, res) =>
 app.delete("/api/meetings/:id", authenticateToken, async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
+    if (isNaN(meetingId)) {
+      console.error('Invalid meeting id (DELETE):', req.params.id);
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
     const userId = req.user.id;
 
     console.log('Delete request received:', {
@@ -584,10 +592,78 @@ app.get("/api/facilities", authenticateToken, async (req, res) => {
   }
 });
 
+// Tambah facility
+app.post("/api/facilities", authenticateToken, async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name) {
+      return res.status(400).json({ error: "Facility name is required" });
+    }
+    const result = await pool.query(
+      "INSERT INTO facilities (name) VALUES ($1) RETURNING *",
+      [name]
+    );
+    res.status(201).json({ message: "Facility added successfully", facility: result.rows[0] });
+  } catch (error) {
+    console.error("Error adding facility:", error);
+    res.status(500).json({ error: "Failed to add facility" });
+  }
+});
+
+// Update facility
+app.put("/api/facilities/:id", authenticateToken, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { name } = req.body;
+    if (!name) {
+      return res.status(400).json({ error: "Facility name is required" });
+    }
+    const result = await pool.query(
+      "UPDATE facilities SET name = $1 WHERE id_facilities = $2 RETURNING *",
+      [name, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Facility not found" });
+    }
+    res.json({ message: "Facility updated successfully", facility: result.rows[0] });
+  } catch (error) {
+    console.error("Error updating facility:", error);
+    res.status(500).json({ error: "Failed to update facility" });
+  }
+});
+
+// Get meetings by date (harus sebelum /api/meetings/:id)
+app.get('/api/meetings/by-date', authenticateToken, async (req, res) => {
+  let { date } = req.query;
+  console.log('date param:', date, typeof date);
+  if (Array.isArray(date)) {
+    console.log('date is array, using first element:', date[0]);
+    date = date[0];
+  }
+  if (!date || typeof date !== 'string') {
+    console.error('Invalid date param:', date, typeof date);
+    return res.status(400).json({ error: 'Date is required' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT * FROM meetings WHERE start_datetime::date = $1 AND status = 'confirmed'`,
+      [date]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching meetings by date:', error);
+    res.status(500).json({ error: 'Failed to fetch meetings by date' });
+  }
+});
+
 // Get meeting by ID
 app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
+    if (isNaN(meetingId)) {
+      console.error('Invalid meeting id (GET):', req.params.id);
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
     const result = await pool.query(
       `SELECT m.*, r.name as room_name, u.name as organizer_name, pic.name as pic_name
        FROM meetings m
@@ -597,11 +673,9 @@ app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
        WHERE m.id_meeting = $1`,
       [meetingId]
     );
-
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Meeting not found" });
     }
-
     res.json(result.rows[0]);
   } catch (error) {
     console.error("Error fetching meeting:", error);
@@ -613,24 +687,36 @@ app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
 app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
+    if (isNaN(meetingId)) {
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
     const { title, description, start_datetime, end_datetime, id_room, id_pic } = req.body;
-
-    // Validate required fields
     if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_pic) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
-    // Check if meeting exists
-    const checkResult = await pool.query(
-      "SELECT * FROM meetings WHERE id_meeting = $1",
-      [meetingId]
+    // Cek role user
+    const userResult = await pool.query(
+      `SELECT u.id_user, r.role_name FROM users u LEFT JOIN roles r ON u.id_role = r.id_role WHERE u.id_user = $1`,
+      [req.user.id]
     );
+    if (userResult.rows.length === 0) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const isSuperAdmin = userResult.rows[0].role_name === 'super admin';
 
+    // Cek meeting milik user atau super admin
+    const checkResult = await pool.query(
+      isSuperAdmin
+        ? "SELECT * FROM meetings WHERE id_meeting = $1"
+        : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+      isSuperAdmin ? [meetingId] : [meetingId, req.user.id]
+    );
     if (checkResult.rows.length === 0) {
-      return res.status(404).json({ error: "Meeting not found" });
+      return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
     }
 
-    // Check if room is available for the new time slot
+    // Cek ketersediaan ruangan
     const roomCheck = await pool.query(
       `SELECT * FROM meetings 
        WHERE id_room = $1 
@@ -643,7 +729,6 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
        )`,
       [id_room, meetingId, start_datetime, end_datetime]
     );
-
     if (roomCheck.rows.length > 0) {
       return res.status(400).json({ error: "Room is not available for the selected time" });
     }
@@ -672,7 +757,11 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
 // Delete user
 app.delete('/api/users/:id', authenticateToken, async (req, res) => {
   try {
-    const userId = req.params.id;
+    const userId = parseInt(req.params.id);
+    if (isNaN(userId)) {
+      console.error('Invalid user id (DELETE):', req.params.id);
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
     
     // Check if user exists
     const userCheckResult = await pool.query('SELECT * FROM users WHERE id_user = $1', [userId]);
@@ -692,7 +781,11 @@ app.delete('/api/users/:id', authenticateToken, async (req, res) => {
 // Update user
 app.put('/api/users/:id', authenticateToken, async (req, res) => {
   try {
-    const userId = req.params.id;
+    const userId = parseInt(req.params.id);
+    if (isNaN(userId)) {
+      console.error('Invalid user id (PUT):', req.params.id);
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
     const { name, email, password, id_department, id_role, status, NIPP, username, phone } = req.body;
 
     // Check if user exists
@@ -801,7 +894,11 @@ app.put('/api/users/:id', authenticateToken, async (req, res) => {
 // Get single user
 app.get('/api/users/:id', authenticateToken, async (req, res) => {
   try {
-    const userId = req.params.id;
+    const userId = parseInt(req.params.id);
+    if (isNaN(userId)) {
+      console.error('Invalid user id (GET):', req.params.id);
+      return res.status(400).json({ error: 'Invalid user id' });
+    }
     console.log('Fetching user with ID:', userId);
 
     // First check if user exists
@@ -872,6 +969,10 @@ app.post("/api/rooms", authenticateToken, async (req, res) => {
 app.get("/api/rooms/:id", authenticateToken, async (req, res) => {
   try {
     const roomId = parseInt(req.params.id);
+    if (isNaN(roomId)) {
+      console.error('Invalid room id (GET):', req.params.id);
+      return res.status(400).json({ error: "Invalid room id" });
+    }
     const result = await pool.query(
       `SELECT r.*, 
              COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
@@ -899,6 +1000,10 @@ app.get("/api/rooms/:id", authenticateToken, async (req, res) => {
 app.put("/api/rooms/:id", authenticateToken, async (req, res) => {
   try {
     const roomId = parseInt(req.params.id);
+    if (isNaN(roomId)) {
+      console.error('Invalid room id (PUT):', req.params.id);
+      return res.status(400).json({ error: "Invalid room id" });
+    }
     const { name, capacity, location, status, id_facilities } = req.body;
     
     if (!name || !capacity || !location || !status || !id_facilities) {
