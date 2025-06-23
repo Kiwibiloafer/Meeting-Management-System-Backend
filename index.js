@@ -1035,6 +1035,33 @@ app.put("/api/rooms/:id", authenticateToken, async (req, res) => {
   }
 });
 
+// Update meeting status (confirm/cancel)
+app.put('/api/meetings/:id/status', authenticateToken, async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const { status } = req.body;
+    if (isNaN(meetingId) || !['confirmed', 'canceled'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid meeting id or status' });
+    }
+    // Only allow update if current status is unconfirmed
+    const checkResult = await pool.query('SELECT status FROM meetings WHERE id_meeting = $1', [meetingId]);
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Meeting not found' });
+    }
+    if (checkResult.rows[0].status !== 'unconfirmed') {
+      return res.status(400).json({ error: 'Only unconfirmed meetings can be updated' });
+    }
+    const result = await pool.query(
+      'UPDATE meetings SET status = $1 WHERE id_meeting = $2 RETURNING *',
+      [status, meetingId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating meeting status:', error);
+    res.status(500).json({ error: 'Failed to update meeting status' });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server is running on port ${port}`);
 });
