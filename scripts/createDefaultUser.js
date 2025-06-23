@@ -1,5 +1,8 @@
-const pool = require('../config/db');
-const bcrypt = require('bcryptjs');
+const { Pool } = require('pg');
+const constants = require('../src/config/constants');
+const bcrypt = require('bcrypt');
+
+const pool = new Pool(constants.DB_CONFIG);
 
 async function createDefaultUser() {
   try {

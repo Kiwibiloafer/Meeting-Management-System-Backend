@@ -1,4 +1,7 @@
-const pool = require('../../config/db');
+const { Pool } = require('pg');
+const constants = require('../../../src/config/constants');
+
+const pool = new Pool(constants.DB_CONFIG);
 
 exports.getUpcomingMeetings = async (req, res) => {
   try {

@@ -5,7 +5,7 @@ CREATE TYPE user_status AS ENUM ('active', 'inactive');
 CREATE TYPE room_status AS ENUM ('available', 'unavailable');
 
 -- ENUM untuk status meeting
-CREATE TYPE meeting_status AS ENUM ('confirmed', 'canceled');
+CREATE TYPE meeting_status AS ENUM ('confirmed', 'canceled', 'unconfirmed');
 
 CREATE TABLE departments (
     id_department SERIAL PRIMARY KEY,
@@ -83,7 +83,6 @@ CREATE TABLE meetings (
     id_meeting SERIAL PRIMARY KEY,
     id_user INT REFERENCES users(id_user),
     id_room INT REFERENCES rooms(id_room),
-    id_pic INT REFERENCES users(id_user),
     title VARCHAR(200),
     description TEXT,
     start_datetime TIMESTAMP,
@@ -91,10 +90,10 @@ CREATE TABLE meetings (
     status meeting_status
 );
 
-INSERT INTO meetings (id_user, id_room, id_pic, title, description, start_datetime, end_datetime, status) VALUES
-(1, 1, 3, 'Project Kickoff', 'Initial kickoff meeting for the new project.', '2025-06-17 09:00:00', '2025-06-17 10:00:00', 'confirmed'),
-(2, 2, 3, 'Budget Planning', 'Planning Q3 budget.', '2025-06-18 14:00:00', '2025-06-18 15:30:00', 'canceled'),
-(1, 2, 3, 'Sprint Review', 'Review of sprint 10.', '2025-06-19 10:00:00', '2025-06-19 11:00:00', 'confirmed');
+INSERT INTO meetings (id_user, id_room, title, description, start_datetime, end_datetime, status) VALUES
+(1, 1, 'Project Kickoff', 'Initial kickoff meeting for the new project.', '2025-06-17 09:00:00', '2025-06-17 10:00:00', 'confirmed'),
+(2, 2, 'Budget Planning', 'Planning Q3 budget.', '2025-06-18 14:00:00', '2025-06-18 15:30:00', 'canceled'),
+(1, 2, 'Sprint Review', 'Review of sprint 10.', '2025-06-19 10:00:00', '2025-06-19 11:00:00', 'confirmed');
 
 -- Create meeting_attendees table for managing meeting participants
 CREATE TABLE meeting_attendees (

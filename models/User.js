@@ -1,5 +1,8 @@
-const pool = require('../config/db');
+const { Pool } = require('pg');
+const constants = require('../src/config/constants');
 const bcrypt = require('bcryptjs');
+
+const pool = new Pool(constants.DB_CONFIG);
 
 class User {
   static async findByEmail(email) {

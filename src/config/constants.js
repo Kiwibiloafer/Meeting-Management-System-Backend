@@ -2,7 +2,7 @@ module.exports = {
   DB_CONFIG: {
     user: 'myuser',
     host: 'localhost',
-    database: 'bookMeet',
+    database: 'meetingdb',
     password: 'mypassword',
     port: 5432,
   },

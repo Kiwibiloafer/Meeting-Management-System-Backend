@@ -2,10 +2,13 @@ const express = require("express");
 const cors = require("cors");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
-const config = require("./config/config");
-const pool = require("./config/db");
+const { Pool } = require('pg');
+const constants = require("./src/config/constants");
 const app = express();
-const port = config.port;
+const port = constants.PORT;
+
+// Create database pool using constants
+const pool = new Pool(constants.DB_CONFIG);
 
 // CORS configuration
 app.use(cors({
@@ -29,7 +32,7 @@ pool.connect((err, client, release) => {
   release();
 });
 
-const JWT_SECRET = config.jwt.secret;
+const JWT_SECRET = constants.JWT_SECRET;
 
 const authenticateToken = (req, res, next) => {
   const authHeader = req.headers["authorization"];
@@ -85,11 +88,10 @@ app.post("/api/auth/login", async (req, res) => {
 app.get("/api/meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.name as organizer_name, pic.name as pic_name
+      `SELECT m.*, r.name as room_name, u.name as pic_name
        FROM meetings m 
        JOIN rooms r ON m.id_room = r.id_room 
        JOIN users u ON m.id_user = u.id_user 
-       LEFT JOIN users pic ON m.id_pic = pic.id_user
        ORDER BY m.start_datetime DESC`
     );
     res.json(result.rows);
@@ -107,10 +109,10 @@ app.get("/api/meetings", authenticateToken, async (req, res) => {
 
 app.post("/api/meetings", authenticateToken, async (req, res) => {
   try {
-    const { title, description, start_datetime, end_datetime, id_room, id_pic } = req.body;
+    const { title, description, start_datetime, end_datetime, id_room } = req.body;
     
     // Validate required fields
-    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_pic) {
+    if (!title || !description || !start_datetime || !end_datetime || !id_room) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -118,7 +120,7 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
     const roomCheck = await pool.query(
       `SELECT * FROM meetings 
        WHERE id_room = $1 
-       AND status = 'confirmed'
+       AND status IN ('confirmed', 'unconfirmed')
        AND (
          (start_datetime <= $2 AND end_datetime > $2)
          OR (start_datetime < $3 AND end_datetime >= $3)
@@ -131,13 +133,13 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "Room is not available for the selected time" });
     }
 
-    // Create meeting with confirmed status
+    // Create meeting with unconfirmed status - user is both organizer and PIC
     const result = await pool.query(
       `INSERT INTO meetings 
-       (title, description, start_datetime, end_datetime, id_room, id_user, id_pic, status) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'confirmed') 
+       (title, description, start_datetime, end_datetime, id_room, id_user, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, 'unconfirmed') 
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, req.user.id, id_pic]
+      [title, description, start_datetime, end_datetime, id_room, req.user.id]
     );
 
     res.status(201).json(result.rows[0]);
@@ -221,11 +223,10 @@ app.delete("/api/rooms/:id", authenticateToken, async (req, res) => {
 app.get("/api/dashboard/upcoming-meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.email as organizer_email, pic.name as pic_name
+      `SELECT m.*, r.name as room_name, u.email as organizer_email
        FROM meetings m 
        JOIN rooms r ON m.id_room = r.id_room 
        JOIN users u ON m.id_user = u.id_user 
-       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE m.start_datetime > NOW() 
        AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC 
@@ -241,11 +242,10 @@ app.get("/api/dashboard/upcoming-meetings", authenticateToken, async (req, res) 
 app.get("/api/dashboard/today-meetings", authenticateToken, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.email as organizer_email, pic.name as pic_name
+      `SELECT m.*, r.name as room_name, u.email as organizer_email
        FROM meetings m 
        JOIN rooms r ON m.id_room = r.id_room 
        JOIN users u ON m.id_user = u.id_user 
-       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE DATE(m.start_datetime) = CURRENT_DATE 
        AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC`
@@ -393,7 +393,7 @@ app.get("/api/rooms/available", authenticateToken, async (req, res) => {
            (m.start_datetime < $2 AND m.end_datetime >= $2) OR
            (m.start_datetime >= $1 AND m.end_datetime <= $2)
          )
-         AND m.status = 'confirmed'
+         AND m.status IN ('confirmed', 'unconfirmed')
        )
        AND r.status = 'available'
        GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.location, r.status
@@ -501,13 +501,11 @@ app.get("/api/meetings/schedule", authenticateToken, async (req, res) => {
       `SELECT 
         m.id_meeting, m.title, m.description, m.start_datetime, m.end_datetime,
         r.name as room_name,
-        u.name as organizer_name,
-        pic.name as pic_name,
+        u.name as pic_name,
         m.status
        FROM meetings m
        LEFT JOIN rooms r ON m.id_room = r.id_room
        LEFT JOIN users u ON m.id_user = u.id_user
-       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE m.start_datetime >= CURRENT_TIMESTAMP
        AND m.status = 'confirmed'
        ORDER BY m.start_datetime ASC`
@@ -646,7 +644,7 @@ app.get('/api/meetings/by-date', authenticateToken, async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `SELECT * FROM meetings WHERE start_datetime::date = $1 AND status = 'confirmed'`,
+      `SELECT * FROM meetings WHERE start_datetime::date = $1 AND status IN ('confirmed', 'unconfirmed')`,
       [date]
     );
     res.json(result.rows);
@@ -665,11 +663,10 @@ app.get("/api/meetings/:id", authenticateToken, async (req, res) => {
       return res.status(400).json({ error: "Invalid meeting id" });
     }
     const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.name as organizer_name, pic.name as pic_name
+      `SELECT m.*, r.name as room_name, u.name as pic_name
        FROM meetings m
        LEFT JOIN rooms r ON m.id_room = r.id_room
        LEFT JOIN users u ON m.id_user = u.id_user
-       LEFT JOIN users pic ON m.id_pic = pic.id_user
        WHERE m.id_meeting = $1`,
       [meetingId]
     );
@@ -690,8 +687,8 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
     if (isNaN(meetingId)) {
       return res.status(400).json({ error: "Invalid meeting id" });
     }
-    const { title, description, start_datetime, end_datetime, id_room, id_pic } = req.body;
-    if (!title || !description || !start_datetime || !end_datetime || !id_room || !id_pic) {
+    const { title, description, start_datetime, end_datetime, id_room } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -721,7 +718,7 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
       `SELECT * FROM meetings 
        WHERE id_room = $1 
        AND id_meeting != $2
-       AND status = 'confirmed'
+       AND status IN ('confirmed', 'unconfirmed')
        AND (
          (start_datetime <= $3 AND end_datetime > $3)
          OR (start_datetime < $4 AND end_datetime >= $4)
@@ -740,11 +737,10 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
            description = $2, 
            start_datetime = $3, 
            end_datetime = $4, 
-           id_room = $5, 
-           id_pic = $6
-       WHERE id_meeting = $7
+           id_room = $5
+       WHERE id_meeting = $6
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, id_pic, meetingId]
+      [title, description, start_datetime, end_datetime, id_room, meetingId]
     );
 
     res.json(result.rows[0]);
