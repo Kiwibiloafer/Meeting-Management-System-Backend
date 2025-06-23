@@ -109,14 +109,10 @@ app.get("/api/meetings", authenticateToken, async (req, res) => {
 
 app.post("/api/meetings", authenticateToken, async (req, res) => {
   try {
-    const { title, description, start_datetime, end_datetime, id_room } = req.body;
-    
-    // Validate required fields
-    if (!title || !description || !start_datetime || !end_datetime || !id_room) {
+    const { title, description, start_datetime, end_datetime, id_room, participants } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
       return res.status(400).json({ error: "All fields are required" });
     }
-
-    // Check if room is available
     const roomCheck = await pool.query(
       `SELECT * FROM meetings 
        WHERE id_room = $1 
@@ -128,20 +124,16 @@ app.post("/api/meetings", authenticateToken, async (req, res) => {
        )`,
       [id_room, start_datetime, end_datetime]
     );
-
     if (roomCheck.rows.length > 0) {
       return res.status(400).json({ error: "Room is not available for the selected time" });
     }
-
-    // Create meeting with unconfirmed status - user is both organizer and PIC
     const result = await pool.query(
       `INSERT INTO meetings 
-       (title, description, start_datetime, end_datetime, id_room, id_user, status) 
-       VALUES ($1, $2, $3, $4, $5, $6, 'unconfirmed') 
+       (title, description, start_datetime, end_datetime, id_room, id_user, status, participants) 
+       VALUES ($1, $2, $3, $4, $5, $6, 'unconfirmed', $7) 
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, req.user.id]
+      [title, description, start_datetime, end_datetime, id_room, req.user.id, participants]
     );
-
     res.status(201).json(result.rows[0]);
   } catch (error) {
     console.error("Error creating meeting:", error);
@@ -687,8 +679,8 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
     if (isNaN(meetingId)) {
       return res.status(400).json({ error: "Invalid meeting id" });
     }
-    const { title, description, start_datetime, end_datetime, id_room } = req.body;
-    if (!title || !description || !start_datetime || !end_datetime || !id_room) {
+    const { title, description, start_datetime, end_datetime, id_room, participants } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -737,10 +729,11 @@ app.put("/api/meetings/:id", authenticateToken, async (req, res) => {
            description = $2, 
            start_datetime = $3, 
            end_datetime = $4, 
-           id_room = $5
-       WHERE id_meeting = $6
+           id_room = $5,
+           participants = $6
+       WHERE id_meeting = $7
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, meetingId]
+      [title, description, start_datetime, end_datetime, id_room, participants, meetingId]
     );
 
     res.json(result.rows[0]);
