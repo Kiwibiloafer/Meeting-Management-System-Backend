@@ -1,0 +1,299 @@
+const { Pool } = require('pg');
+const constants = require('../../config/constants');
+const pool = new Pool(constants.DB_CONFIG);
+
+// GET /api/meetings
+exports.getAllMeetings = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT m.*, r.name as room_name, u.name as pic_name
+       FROM meetings m 
+       JOIN rooms r ON m.id_room = r.id_room 
+       JOIN users u ON m.id_user = u.id_user 
+       ORDER BY m.start_datetime DESC`
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching meetings:", error);
+    res.status(500).json({ error: "Error fetching meetings" });
+  }
+};
+
+// GET /api/meetings/by-date
+exports.getMeetingsByDate = async (req, res) => {
+  let { date } = req.query;
+  if (Array.isArray(date)) date = date[0];
+  if (!date || typeof date !== 'string') {
+    return res.status(400).json({ error: 'Date is required' });
+  }
+  try {
+    const result = await pool.query(
+      `SELECT * FROM meetings WHERE start_datetime::date = $1 AND status IN ('confirmed', 'unconfirmed')`,
+      [date]
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching meetings by date:', error);
+    res.status(500).json({ error: 'Failed to fetch meetings by date' });
+  }
+};
+
+// GET /api/meetings/schedule
+exports.getMeetingSchedule = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT 
+        m.id_meeting, m.title, m.description, m.start_datetime, m.end_datetime,
+        r.name as room_name,
+        u.name as pic_name,
+        m.status
+       FROM meetings m
+       LEFT JOIN rooms r ON m.id_room = r.id_room
+       LEFT JOIN users u ON m.id_user = u.id_user
+       WHERE m.start_datetime >= CURRENT_TIMESTAMP
+       AND m.status = 'confirmed'
+       ORDER BY m.start_datetime ASC`
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching meeting schedule:", error);
+    res.status(500).json({ error: "Failed to fetch meeting schedule" });
+  }
+};
+
+// GET /api/meetings/:id
+exports.getMeetingById = async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    if (isNaN(meetingId)) {
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
+    const result = await pool.query(
+      `SELECT m.*, r.name as room_name, u.name as pic_name
+       FROM meetings m
+       LEFT JOIN rooms r ON m.id_room = r.id_room
+       LEFT JOIN users u ON m.id_user = u.id_user
+       WHERE m.id_meeting = $1`,
+      [meetingId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Meeting not found" });
+    }
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error fetching meeting:", error);
+    res.status(500).json({ error: "Failed to fetch meeting" });
+  }
+};
+
+// POST /api/meetings
+exports.createMeeting = async (req, res) => {
+  try {
+    const { title, description, start_datetime, end_datetime, id_room, participants, external } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+    const roomCheck = await pool.query(
+      `SELECT * FROM meetings 
+       WHERE id_room = $1 
+       AND status IN ('confirmed', 'unconfirmed')
+       AND (
+         (start_datetime <= $2 AND end_datetime > $2)
+         OR (start_datetime < $3 AND end_datetime >= $3)
+         OR (start_datetime >= $2 AND end_datetime <= $3)
+       )`,
+      [id_room, start_datetime, end_datetime]
+    );
+    if (roomCheck.rows.length > 0) {
+      return res.status(400).json({ error: "Room is not available for the selected time" });
+    }
+    const result = await pool.query(
+      `INSERT INTO meetings 
+       (title, description, start_datetime, end_datetime, id_room, id_user, status, participants, external) 
+       VALUES ($1, $2, $3, $4, $5, $6, 'unconfirmed', $7, $8) 
+       RETURNING *`,
+      [title, description, start_datetime, end_datetime, id_room, req.user.id, participants, external || null]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error("Error creating meeting:", error);
+    res.status(500).json({ error: "Failed to create meeting" });
+  }
+};
+
+// PUT /api/meetings/:id
+exports.updateMeeting = async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    if (isNaN(meetingId)) {
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
+    const { title, description, start_datetime, end_datetime, id_room, participants, external } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+    // Cek role user
+    const userResult = await pool.query(
+      `SELECT u.id_user, r.role_name FROM users u LEFT JOIN roles r ON u.id_role = r.id_role WHERE u.id_user = $1`,
+      [req.user.id]
+    );
+    if (userResult.rows.length === 0) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const isSuperAdmin = userResult.rows[0].role_name === 'super admin';
+    // Cek meeting milik user atau super admin
+    const checkResult = await pool.query(
+      isSuperAdmin
+        ? "SELECT * FROM meetings WHERE id_meeting = $1"
+        : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+      isSuperAdmin ? [meetingId] : [meetingId, req.user.id]
+    );
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
+    }
+    // Cek ketersediaan ruangan
+    const roomCheck = await pool.query(
+      `SELECT * FROM meetings 
+       WHERE id_room = $1 
+       AND id_meeting != $2
+       AND status IN ('confirmed', 'unconfirmed')
+       AND (
+         (start_datetime <= $3 AND end_datetime > $3)
+         OR (start_datetime < $4 AND end_datetime >= $4)
+         OR (start_datetime >= $3 AND end_datetime <= $4)
+       )`,
+      [id_room, meetingId, start_datetime, end_datetime]
+    );
+    if (roomCheck.rows.length > 0) {
+      return res.status(400).json({ error: "Room is not available for the selected time" });
+    }
+    // Update meeting
+    const result = await pool.query(
+      `UPDATE meetings 
+       SET title = $1, 
+           description = $2, 
+           start_datetime = $3, 
+           end_datetime = $4, 
+           id_room = $5,
+           participants = $6,
+           external = $7
+       WHERE id_meeting = $8
+       RETURNING *`,
+      [title, description, start_datetime, end_datetime, id_room, participants, external, meetingId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Error updating meeting:", error);
+    res.status(500).json({ error: "Failed to update meeting" });
+  }
+};
+
+// PUT /api/meetings/:id/status
+exports.updateMeetingStatus = async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const { status } = req.body;
+    if (isNaN(meetingId) || !['confirmed', 'canceled'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid meeting id or status' });
+    }
+    // Only allow update if current status is unconfirmed
+    const checkResult = await pool.query('SELECT status FROM meetings WHERE id_meeting = $1', [meetingId]);
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Meeting not found' });
+    }
+    if (checkResult.rows[0].status !== 'unconfirmed') {
+      return res.status(400).json({ error: 'Only unconfirmed meetings can be updated' });
+    }
+    const result = await pool.query(
+      'UPDATE meetings SET status = $1 WHERE id_meeting = $2 RETURNING *',
+      [status, meetingId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating meeting status:', error);
+    res.status(500).json({ error: 'Failed to update meeting status' });
+  }
+};
+
+// PUT /api/meetings/:id/cancel
+exports.cancelMeeting = async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const userId = req.user.id;
+    // Check if meeting exists and belongs to the user
+    const checkResult = await pool.query(
+      "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+      [meetingId, userId]
+    );
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ 
+        error: "Meeting not found or you don't have permission to cancel it" 
+      });
+    }
+    // Update meeting status to cancelled
+    const result = await pool.query(
+      "UPDATE meetings SET status = 'canceled' WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
+      [meetingId, userId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(500).json({ error: "Failed to cancel meeting" });
+    }
+    res.json({ 
+      message: "Meeting cancelled successfully",
+      meeting: result.rows[0]
+    });
+  } catch (error) {
+    console.error("Error cancelling meeting:", error);
+    res.status(500).json({ error: "Failed to cancel meeting" });
+  }
+};
+
+// DELETE /api/meetings/:id
+exports.deleteMeeting = async (req, res) => {
+  try {
+    const meetingId = parseInt(req.params.id);
+    const userId = req.user.id;
+    // First check if the meeting exists and belongs to the user
+    const checkResult = await pool.query(
+      "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+      [meetingId, userId]
+    );
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ 
+        error: "Meeting not found or you don't have permission to delete it" 
+      });
+    }
+    // Start a transaction
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Finally delete the meeting
+      const deleteResult = await client.query(
+        "DELETE FROM meetings WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
+        [meetingId, userId]
+      );
+      await client.query('COMMIT');
+      if (deleteResult.rows.length === 0) {
+        return res.status(500).json({ 
+          error: "Failed to delete meeting",
+          details: "Meeting was found but could not be deleted"
+        });
+      }
+      res.json({ 
+        message: "Meeting and all related data deleted successfully",
+        deletedMeeting: deleteResult.rows[0]
+      });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error("Error in delete meeting:", error);
+    res.status(500).json({ 
+      error: "Failed to delete meeting",
+      details: error.message 
+    });
+  }
+}; 

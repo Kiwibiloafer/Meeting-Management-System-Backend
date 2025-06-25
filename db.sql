@@ -39,19 +39,29 @@ INSERT INTO facilities (name) VALUES
 ('Video Conference'),
 ('AC');
 
+CREATE TABLE location (
+    id_location SERIAL PRIMARY KEY,
+    location VARCHAR(100) UNIQUE
+);
+
+INSERT INTO location (location) VALUES
+('1st Floor'),
+('2nd Floor'),
+('3rd Floor');
+
 CREATE TABLE rooms (
     id_room SERIAL PRIMARY KEY,
     id_facilities INT REFERENCES facilities(id_facilities),
     name VARCHAR(100),
     capacity INT,
-    location VARCHAR(100),
+    id_location INT REFERENCES location(id_location),
     status room_status
 );
 
-INSERT INTO rooms (id_facilities, name, capacity, location, status) VALUES
-(1, 'Meeting Room A', 10, '2nd Floor', 'available'),
-(2, 'Meeting Room B', 20, '3rd Floor', 'available'),
-(3, 'Meeting Room C', 15, '1st Floor', 'unavailable');
+INSERT INTO rooms (id_facilities, name, capacity, id_location, status) VALUES
+(1, 'Meeting Room A', 10, 2, 'available'),
+(2, 'Meeting Room B', 20, 3, 'available'),
+(3, 'Meeting Room C', 15, 1, 'unavailable');
 
 CREATE TABLE users (
     id_user SERIAL PRIMARY KEY,
