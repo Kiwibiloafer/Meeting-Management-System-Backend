@@ -29,11 +29,11 @@ exports.login = async (req, res) => {
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, NIPP, username, phone, id_department, id_role } = req.body;
+    const { name, email, password, NIPP, phone, id_department, id_role } = req.body;
     const hashedPassword = await bcrypt.hash(password, 10);
     const result = await pool.query(
-      "INSERT INTO users (name, email, password, NIPP, username, phone, id_department, id_role, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active') RETURNING *",
-      [name, email, hashedPassword, NIPP, username, phone, id_department, id_role]
+      "INSERT INTO users (name, email, password, NIPP, phone, id_department, id_role, status) VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') RETURNING *",
+      [name, email, hashedPassword, NIPP, phone, id_department, id_role]
     );
     const token = jwt.sign({ id: result.rows[0].id_user }, JWT_SECRET, { expiresIn: '24h' });
     res.json({ token });

@@ -15,7 +15,6 @@ exports.getAllUsers = async (req, res) => {
         u.status,
         u.last_login,
         u.NIPP,
-        u.username,
         d.name as department_name,
         r.role_name as role_name
       FROM users u
@@ -53,7 +52,6 @@ exports.getUserById = async (req, res) => {
         u.status,
         u.last_login,
         u.NIPP,
-        u.username,
         u.phone,
         d.name as department_name,
         r.role_name as role_name
@@ -79,8 +77,8 @@ exports.getUserById = async (req, res) => {
 // POST /api/users
 exports.createUser = async (req, res) => {
   try {
-    const { name, email, password, phone, id_department, id_role, NIPP, username } = req.body;
-    if (!name || !email || !password || !phone || !id_department || !id_role || !NIPP || !username) {
+    const { name, email, password, phone, id_department, id_role, NIPP } = req.body;
+    if (!name || !email || !password || !phone || !id_department || !id_role || !NIPP) {
       return res.status(400).json({ error: "All fields are required" });
     }
     // Check if email already exists
@@ -96,10 +94,10 @@ exports.createUser = async (req, res) => {
     // Create user
     const result = await pool.query(
       `INSERT INTO users 
-       (name, email, password, phone, id_department, id_role, NIPP, username, status) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active') 
-       RETURNING id_user, name, email, phone, id_department, id_role, NIPP, username, status`,
-      [name, email, hashedPassword, phone, id_department, id_role, NIPP, username]
+       (name, email, password, phone, id_department, id_role, NIPP, status) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') 
+       RETURNING id_user, name, email, phone, id_department, id_role, NIPP, status`,
+      [name, email, hashedPassword, phone, id_department, id_role, NIPP]
     );
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -115,7 +113,7 @@ exports.updateUser = async (req, res) => {
     if (isNaN(userId)) {
       return res.status(400).json({ error: 'Invalid user id' });
     }
-    const { name, email, password, id_department, id_role, status, NIPP, username, phone } = req.body;
+    const { name, email, password, id_department, id_role, status, NIPP, phone } = req.body;
     // Check if user exists
     const userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
     if (userCheckResult.rows.length === 0) {
@@ -171,11 +169,6 @@ exports.updateUser = async (req, res) => {
       updateValues.push(NIPP);
       paramCount++;
     }
-    if (username) {
-      updateFields.push(`username = $${paramCount}`);
-      updateValues.push(username);
-      paramCount++;
-    }
     if (phone) {
       updateFields.push(`phone = $${paramCount}`);
       updateValues.push(phone);
@@ -191,7 +184,7 @@ exports.updateUser = async (req, res) => {
       UPDATE users 
       SET ${updateFields.join(', ')}
       WHERE id_user = $${paramCount}
-      RETURNING id_user, name, email, id_department, id_role, status, NIPP, username, phone
+      RETURNING id_user, name, email, id_department, id_role, status, NIPP, phone
     `;
     const updateResult = await pool.query(updateQuery, updateValues);
     if (updateResult.rows.length === 0) {
