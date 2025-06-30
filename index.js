@@ -3,16 +3,10 @@ const cors = require("cors");
 const constants = require("./src/config/constants");
 const app = express();
 const port = constants.PORT;
+const path = require('path');
 
 // Middleware global
-app.use(cors({
-  origin: true, // Allow all origins in development
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "Accept"],
-  exposedHeaders: ["Content-Range", "X-Content-Range"],
-  maxAge: 600 // Cache preflight request for 10 minutes
-}));
+app.use(cors());
 app.use(express.json());
 
 // Test database connection (opsional, bisa dipindah ke config)
@@ -35,6 +29,9 @@ const facilityRoutes = require('./src/api/routes/facility.routes');
 const locationRoutes = require('./src/api/routes/location.routes');
 const authRoutes = require('./src/api/routes/auth.routes');
 const dashboardRoutes = require('./src/api/routes/dashboard.routes');
+const imageRoutes = require('./src/api/routes/image.routes');
+const roleRoutes = require('./src/api/routes/role.routes');
+const departmentRoutes = require('./src/api/routes/department.routes');
 
 // Mount router
 app.use('/api/meetings', meetingRoutes);
@@ -44,6 +41,10 @@ app.use('/api/facilities', facilityRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/images', imageRoutes);
+app.use('/api/roles', roleRoutes);
+app.use('/api/departments', departmentRoutes);
+app.use('/uploads/images', express.static(path.join(__dirname, 'uploads/images')));
 
 app.get('/test', (req, res) => {
   res.json({ message: "Server is running" });

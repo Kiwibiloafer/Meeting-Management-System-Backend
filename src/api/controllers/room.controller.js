@@ -105,14 +105,14 @@ exports.getRoomById = async (req, res) => {
 // POST /api/rooms
 exports.createRoom = async (req, res) => {
   try {
-    const { name, capacity, id_location, status, id_facilities } = req.body;
+    const { name, capacity, id_location, status, id_facilities, id_images } = req.body;
     if (!name || !capacity || !id_location || !status || !id_facilities) {
       return res.status(400).json({ error: "All fields are required" });
     }
     await pool.query(
-      `INSERT INTO rooms (name, capacity, id_location, status, id_facilities)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [name, capacity, id_location, status, id_facilities]
+      `INSERT INTO rooms (name, capacity, id_location, status, id_facilities, id_images)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [name, capacity, id_location, status, id_facilities, id_images || null]
     );
     res.status(201).json({ message: "Room created successfully" });
   } catch (error) {
@@ -128,7 +128,7 @@ exports.updateRoom = async (req, res) => {
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
     }
-    const { name, capacity, id_location, status, id_facilities } = req.body;
+    const { name, capacity, id_location, status, id_facilities, id_images } = req.body;
     if (!name || !capacity || !id_location || !status || !id_facilities) {
       return res.status(400).json({ error: "All fields are required" });
     }
@@ -143,10 +143,10 @@ exports.updateRoom = async (req, res) => {
     // Update the room
     const result = await pool.query(
       `UPDATE rooms 
-       SET name = $1, capacity = $2, id_location = $3, status = $4, id_facilities = $5
-       WHERE id_room = $6
+       SET name = $1, capacity = $2, id_location = $3, status = $4, id_facilities = $5, id_images = $6
+       WHERE id_room = $7
        RETURNING *`,
-      [name, capacity, id_location, status, id_facilities, roomId]
+      [name, capacity, id_location, status, id_facilities, id_images || null, roomId]
     );
     res.json({ 
       message: "Room updated successfully",
