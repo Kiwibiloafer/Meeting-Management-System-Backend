@@ -1,0 +1,75 @@
+const { Pool } = require('pg');
+const constants = require('../config/constants');
+const pool = new Pool(constants.DB_CONFIG);
+
+function checkPermission(action) {
+  return async (req, res, next) => {
+    try {
+      const { id_role } = req.user;
+      // Skip permission check for non-menu endpoints
+      if (
+        req.baseUrl.includes('/api/menu/permissions') ||
+        req.baseUrl.includes('/api/menu/sidebar')
+      ) {
+        return next();
+      }
+      // Ambil segment kedua setelah /api/ (misal: /api/users -> 'users')
+      const segments = req.baseUrl.split('/');
+      const menuName = segments[2];
+
+      // DEBUG LOG
+      console.log('PERMISSION DEBUG', { id_role, menuName });
+
+      // Check permission in database
+      const result = await pool.query(
+        `SELECT p.* 
+         FROM permission p
+         JOIN menu m ON p.id_menu = m.id_menu
+         WHERE p.id_role = $1 AND m.menu = $2`,
+        [id_role, menuName]
+      );
+
+      // DEBUG LOG
+      console.log('PERMISSION QUERY RESULT', result.rows);
+
+      if (result.rows.length === 0) {
+        return res.status(403).json({ error: 'No permission for this menu' });
+      }
+
+      const permission = result.rows[0];
+
+      // Check specific action permission
+      switch (action) {
+        case 'view':
+          if (!permission.view_data) {
+            return res.status(403).json({ error: 'No view permission' });
+          }
+          break;
+        case 'add':
+          if (!permission.add_data) {
+            return res.status(403).json({ error: 'No add permission' });
+          }
+          break;
+        case 'modify':
+          if (!permission.modify_data) {
+            return res.status(403).json({ error: 'No modify permission' });
+          }
+          break;
+        case 'remove':
+          if (!permission.remove_data) {
+            return res.status(403).json({ error: 'No remove permission' });
+          }
+          break;
+        default:
+          return res.status(400).json({ error: 'Invalid action' });
+      }
+
+      next();
+    } catch (error) {
+      console.error('Permission check error:', error);
+      res.status(500).json({ error: 'Permission check failed' });
+    }
+  };
+}
+
+module.exports = { checkPermission }; 

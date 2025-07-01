@@ -126,3 +126,37 @@ CREATE TRIGGER trg_set_pic_inactive
 BEFORE INSERT OR UPDATE ON users
 FOR EACH ROW
 EXECUTE FUNCTION set_pic_inactive();
+
+-- Create menu and permission tables
+CREATE TABLE menu (
+    id_menu SERIAL PRIMARY KEY,
+    menu VARCHAR(100) NOT NULL
+);
+
+CREATE TABLE permission (
+    id_permission SERIAL PRIMARY KEY,
+    id_menu INTEGER NOT NULL,
+    id_user INTEGER NOT NULL,
+    add_data BOOLEAN DEFAULT FALSE,
+    view_data BOOLEAN DEFAULT FALSE,
+    modify_data BOOLEAN DEFAULT FALSE,
+    remove_data BOOLEAN DEFAULT FALSE,
+    FOREIGN KEY (id_menu) REFERENCES menu(id_menu),
+    FOREIGN KEY (id_user) REFERENCES users(id_user)
+);
+
+-- Seed menu data
+INSERT INTO menu (menu) VALUES
+('users'),
+('roles'),
+('rooms'),
+('meetings'),
+('facilities'),
+('locations'),
+('departments'),
+('dashboard');
+
+-- Add initial permissions for super admin (assuming id_role = 1 is super admin)
+INSERT INTO permission (id_menu, id_role, add_data, view_data, modify_data, remove_data)
+SELECT id_menu, 1, true, true, true, true
+FROM menu;

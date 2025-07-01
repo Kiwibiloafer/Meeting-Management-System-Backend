@@ -1,20 +1,37 @@
 const jwt = require('jsonwebtoken');
 const constants = require('../config/constants');
-const JWT_SECRET = constants.JWT_SECRET;
+const { Pool } = require('pg');
+const pool = new Pool(constants.DB_CONFIG);
 
-function authenticateToken(req, res, next) {
-  const authHeader = req.headers["authorization"];
-  const token = authHeader && authHeader.split(" ")[1];
+const authenticateToken = async (req, res, next) => {
+  const authHeader = req.headers['authorization'];
+  const token = authHeader && authHeader.split(' ')[1];
+  console.log('AUTH DEBUG', { authHeader, token });
+
   if (!token) {
-    return res.status(401).json({ error: "Access denied. No token provided." });
+    return res.status(401).json({ error: 'No token provided' });
   }
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) {
-      return res.status(403).json({ error: "Invalid token." });
+
+  try {
+    const decoded = jwt.verify(token, constants.JWT_SECRET);
+    
+    // Get user data from database, including id_role
+    const result = await pool.query(
+      'SELECT id_user, name, email, id_role FROM users WHERE id_user = $1',
+      [decoded.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'User not found' });
     }
-    req.user = user;
+
+    // Store user data in request object
+    req.user = result.rows[0];
     next();
-  });
-}
+  } catch (error) {
+    console.error('AUTH ERROR', error);
+    return res.status(403).json({ error: 'Invalid token' });
+  }
+};
 
 module.exports = { authenticateToken }; 

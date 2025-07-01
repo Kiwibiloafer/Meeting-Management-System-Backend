@@ -32,6 +32,7 @@ const dashboardRoutes = require('./src/api/routes/dashboard.routes');
 const imageRoutes = require('./src/api/routes/image.routes');
 const roleRoutes = require('./src/api/routes/role.routes');
 const departmentRoutes = require('./src/api/routes/department.routes');
+const menuRoutes = require('./src/routes/menu.routes');
 
 // Mount router
 app.use('/api/meetings', meetingRoutes);
@@ -44,6 +45,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/images', imageRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/departments', departmentRoutes);
+app.use('/api/menu', menuRoutes);
 app.use('/uploads/images', express.static(path.join(__dirname, 'uploads/images')));
 
 app.get('/test', (req, res) => {

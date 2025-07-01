@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const meetingController = require('../controllers/meeting.controller');
 const { authenticateToken } = require('../../middleware/authMiddleware');
+const { checkPermission } = require('../../middleware/permissionMiddleware');
 
 // Meetings endpoints
-router.get('/', authenticateToken, meetingController.getAllMeetings);
+router.get('/', authenticateToken, checkPermission('view'), meetingController.getAllMeetings);
 router.get('/by-date', authenticateToken, meetingController.getMeetingsByDate);
 router.get('/schedule', authenticateToken, meetingController.getMeetingSchedule);
 router.get('/:id', authenticateToken, meetingController.getMeetingById);
