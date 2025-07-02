@@ -112,7 +112,7 @@ exports.createMeeting = async (req, res) => {
        (title, description, start_datetime, end_datetime, id_room, id_user, status, participants, external) 
        VALUES ($1, $2, $3, $4, $5, $6, 'unconfirmed', $7, $8) 
        RETURNING *`,
-      [title, description, start_datetime, end_datetime, id_room, req.user.id, participants, external || null]
+      [title, description, start_datetime, end_datetime, id_room, req.user.id_user, participants, external || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -135,7 +135,7 @@ exports.updateMeeting = async (req, res) => {
     // Cek role user
     const userResult = await pool.query(
       `SELECT u.id_user, r.role_name FROM users u LEFT JOIN roles r ON u.id_role = r.id_role WHERE u.id_user = $1`,
-      [req.user.id]
+      [req.user.id_user]
     );
     if (userResult.rows.length === 0) {
       return res.status(401).json({ error: "Unauthorized" });
@@ -146,7 +146,7 @@ exports.updateMeeting = async (req, res) => {
       isSuperAdmin
         ? "SELECT * FROM meetings WHERE id_meeting = $1"
         : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
-      isSuperAdmin ? [meetingId] : [meetingId, req.user.id]
+      isSuperAdmin ? [meetingId] : [meetingId, req.user.id_user]
     );
     if (checkResult.rows.length === 0) {
       return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
@@ -219,7 +219,7 @@ exports.updateMeetingStatus = async (req, res) => {
 exports.cancelMeeting = async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
-    const userId = req.user.id;
+    const userId = req.user.id_user;
     // Check if meeting exists and belongs to the user
     const checkResult = await pool.query(
       "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
@@ -252,11 +252,29 @@ exports.cancelMeeting = async (req, res) => {
 exports.deleteMeeting = async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
-    const userId = req.user.id;
-    // First check if the meeting exists and belongs to the user
+    const userId = req.user.id_user;
+    const idRole = req.user.id_role;
+
+    // Ambil id_menu untuk 'meetings'
+    const menuResult = await pool.query("SELECT id_menu FROM menu WHERE menu = 'meetings'");
+    if (menuResult.rows.length === 0) {
+      return res.status(500).json({ error: "Menu 'meetings' not found" });
+    }
+    const idMenu = menuResult.rows[0].id_menu;
+
+    // Cek permission remove_data
+    const permResult = await pool.query(
+      `SELECT remove_data FROM permission WHERE id_role = $1 AND id_menu = $2`,
+      [idRole, idMenu]
+    );
+    const canRemoveAny = permResult.rows.length > 0 && permResult.rows[0].remove_data === true;
+
+    // Cek meeting milik user atau punya izin hapus semua
     const checkResult = await pool.query(
-      "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
-      [meetingId, userId]
+      canRemoveAny
+        ? "SELECT * FROM meetings WHERE id_meeting = $1"
+        : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+      canRemoveAny ? [meetingId] : [meetingId, userId]
     );
     if (checkResult.rows.length === 0) {
       return res.status(404).json({ 
@@ -267,10 +285,12 @@ exports.deleteMeeting = async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      // Finally delete the meeting
+      // Hapus meeting
       const deleteResult = await client.query(
-        "DELETE FROM meetings WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
-        [meetingId, userId]
+        canRemoveAny
+          ? "DELETE FROM meetings WHERE id_meeting = $1 RETURNING *"
+          : "DELETE FROM meetings WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
+        canRemoveAny ? [meetingId] : [meetingId, userId]
       );
       await client.query('COMMIT');
       if (deleteResult.rows.length === 0) {

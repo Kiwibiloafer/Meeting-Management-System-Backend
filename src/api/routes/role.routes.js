@@ -46,4 +46,25 @@ router.post('/', authenticateToken, checkPermission('add'), async (req, res) => 
   }
 });
 
+// Update role
+router.put('/:id', authenticateToken, checkPermission('modify'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name } = req.body;
+    if (!name) {
+      return res.status(400).json({ error: 'Role name is required' });
+    }
+    const result = await pool.query(
+      'UPDATE roles SET role_name = $1 WHERE id_role = $2 RETURNING id_role, role_name as name',
+      [name, id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Role not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update role' });
+  }
+});
+
 module.exports = router; 

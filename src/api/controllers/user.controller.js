@@ -210,12 +210,25 @@ exports.deleteUser = async (req, res) => {
     if (isNaN(userId)) {
       return res.status(400).json({ error: 'Invalid user id' });
     }
+    
     // Check if user exists
     const userCheckResult = await pool.query('SELECT * FROM users WHERE id_user = $1', [userId]);
     if (userCheckResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
-    // Delete user
+    
+    // Check if user has associated meetings
+    const meetingsCheck = await pool.query('SELECT COUNT(*) as meeting_count FROM meetings WHERE id_user = $1', [userId]);
+    const meetingCount = parseInt(meetingsCheck.rows[0].meeting_count);
+    
+    if (meetingCount > 0) {
+      return res.status(400).json({ 
+        error: 'Cannot delete user', 
+        message: `This user has ${meetingCount} associated meeting(s). Please delete or reassign the meetings first.` 
+      });
+    }
+    
+    // If no meetings, proceed with deletion
     await pool.query('DELETE FROM users WHERE id_user = $1', [userId]);
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
