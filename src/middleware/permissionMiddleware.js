@@ -41,24 +41,29 @@ function checkPermission(action) {
       // Check specific action permission
       switch (action) {
         case 'view':
-          if (!permission.view_data) {
+          if (permission.view_data === 1) {
             return res.status(403).json({ error: 'No view permission' });
           }
+          // Simpan permission ke req untuk filtering di controller
+          req.permission = permission;
           break;
         case 'add':
           if (!permission.add_data) {
             return res.status(403).json({ error: 'No add permission' });
           }
+          req.permission = permission;
           break;
         case 'modify':
-          if (!permission.modify_data) {
+          if (permission.modify_data === 1) {
             return res.status(403).json({ error: 'No modify permission' });
           }
+          req.permission = permission;
           break;
         case 'remove':
-          if (!permission.remove_data) {
+          if (permission.remove_data === 1) {
             return res.status(403).json({ error: 'No remove permission' });
           }
+          req.permission = permission;
           break;
         default:
           return res.status(400).json({ error: 'Invalid action' });

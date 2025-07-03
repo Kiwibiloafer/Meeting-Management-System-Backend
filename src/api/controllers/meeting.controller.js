@@ -5,13 +5,32 @@ const pool = new Pool(constants.DB_CONFIG);
 // GET /api/meetings
 exports.getAllMeetings = async (req, res) => {
   try {
-    const result = await pool.query(
-      `SELECT m.*, r.name as room_name, u.name as pic_name
-       FROM meetings m 
-       JOIN rooms r ON m.id_room = r.id_room 
-       JOIN users u ON m.id_user = u.id_user 
-       ORDER BY m.start_datetime DESC`
-    );
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+    let result;
+    if (permission.view_data === 3) {
+      result = await pool.query(
+        `SELECT m.*, r.name as room_name, u.name as pic_name
+         FROM meetings m 
+         JOIN rooms r ON m.id_room = r.id_room 
+         JOIN users u ON m.id_user = u.id_user 
+         WHERE m.id_user = $1
+         ORDER BY m.start_datetime DESC`,
+        [req.user.id_user]
+      );
+    } else if (permission.view_data === 2) {
+      result = await pool.query(
+        `SELECT m.*, r.name as room_name, u.name as pic_name
+         FROM meetings m 
+         JOIN rooms r ON m.id_room = r.id_room 
+         JOIN users u ON m.id_user = u.id_user 
+         ORDER BY m.start_datetime DESC`
+      );
+    } else {
+      return res.status(403).json({ error: 'No view permission' });
+    }
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching meetings:", error);
@@ -132,22 +151,24 @@ exports.updateMeeting = async (req, res) => {
     if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
       return res.status(400).json({ error: "All fields are required" });
     }
-    // Cek role user
-    const userResult = await pool.query(
-      `SELECT u.id_user, r.role_name FROM users u LEFT JOIN roles r ON u.id_role = r.id_role WHERE u.id_user = $1`,
-      [req.user.id_user]
-    );
-    if (userResult.rows.length === 0) {
-      return res.status(401).json({ error: "Unauthorized" });
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
     }
-    const isSuperAdmin = userResult.rows[0].role_name === 'super admin';
-    // Cek meeting milik user atau super admin
-    const checkResult = await pool.query(
-      isSuperAdmin
-        ? "SELECT * FROM meetings WHERE id_meeting = $1"
-        : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
-      isSuperAdmin ? [meetingId] : [meetingId, req.user.id_user]
-    );
+    let checkResult;
+    if (permission.modify_data === 3) {
+      checkResult = await pool.query(
+        "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+        [meetingId, req.user.id_user]
+      );
+    } else if (permission.modify_data === 2) {
+      checkResult = await pool.query(
+        "SELECT * FROM meetings WHERE id_meeting = $1",
+        [meetingId]
+      );
+    } else {
+      return res.status(403).json({ error: 'No modify permission' });
+    }
     if (checkResult.rows.length === 0) {
       return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
     }
@@ -252,9 +273,30 @@ exports.cancelMeeting = async (req, res) => {
 exports.deleteMeeting = async (req, res) => {
   try {
     const meetingId = parseInt(req.params.id);
-    const userId = req.user.id_user;
-    const idRole = req.user.id_role;
-
+    if (isNaN(meetingId)) {
+      return res.status(400).json({ error: "Invalid meeting id" });
+    }
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+    let checkResult;
+    if (permission.remove_data === 3) {
+      checkResult = await pool.query(
+        "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
+        [meetingId, req.user.id_user]
+      );
+    } else if (permission.remove_data === 2) {
+      checkResult = await pool.query(
+        "SELECT * FROM meetings WHERE id_meeting = $1",
+        [meetingId]
+      );
+    } else {
+      return res.status(403).json({ error: 'No remove permission' });
+    }
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: "Meeting not found or you don't have permission to delete it" });
+    }
     // Ambil id_menu untuk 'meetings'
     const menuResult = await pool.query("SELECT id_menu FROM menu WHERE menu = 'meetings'");
     if (menuResult.rows.length === 0) {
@@ -265,22 +307,10 @@ exports.deleteMeeting = async (req, res) => {
     // Cek permission remove_data
     const permResult = await pool.query(
       `SELECT remove_data FROM permission WHERE id_role = $1 AND id_menu = $2`,
-      [idRole, idMenu]
+      [req.user.id_role, idMenu]
     );
     const canRemoveAny = permResult.rows.length > 0 && permResult.rows[0].remove_data === true;
 
-    // Cek meeting milik user atau punya izin hapus semua
-    const checkResult = await pool.query(
-      canRemoveAny
-        ? "SELECT * FROM meetings WHERE id_meeting = $1"
-        : "SELECT * FROM meetings WHERE id_meeting = $1 AND id_user = $2",
-      canRemoveAny ? [meetingId] : [meetingId, userId]
-    );
-    if (checkResult.rows.length === 0) {
-      return res.status(404).json({ 
-        error: "Meeting not found or you don't have permission to delete it" 
-      });
-    }
     // Start a transaction
     const client = await pool.connect();
     try {
@@ -290,7 +320,7 @@ exports.deleteMeeting = async (req, res) => {
         canRemoveAny
           ? "DELETE FROM meetings WHERE id_meeting = $1 RETURNING *"
           : "DELETE FROM meetings WHERE id_meeting = $1 AND id_user = $2 RETURNING *",
-        canRemoveAny ? [meetingId] : [meetingId, userId]
+        canRemoveAny ? [meetingId] : [meetingId, req.user.id_user]
       );
       await client.query('COMMIT');
       if (deleteResult.rows.length === 0) {

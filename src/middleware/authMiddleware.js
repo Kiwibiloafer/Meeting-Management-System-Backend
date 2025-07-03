@@ -31,7 +31,7 @@ const authenticateToken = async (req, res, next) => {
   } catch (error) {
     console.error('AUTH ERROR', error);
     return res.status(403).json({ error: 'Invalid token' });
-  }
+}
 };
 
 module.exports = { authenticateToken }; 

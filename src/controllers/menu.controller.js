@@ -11,7 +11,7 @@ const getUserMenu = async (req, res) => {
               p.add_data, p.view_data, p.modify_data, p.remove_data
        FROM menu m
        LEFT JOIN permission p ON m.id_menu = p.id_menu
-       WHERE p.id_role = $1 AND p.view_data = true
+       WHERE p.id_role = $1 AND p.view_data > 1
        ORDER BY m.id_menu`,
       [id_role]
     );

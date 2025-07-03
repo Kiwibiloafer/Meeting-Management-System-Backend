@@ -6,22 +6,49 @@ const pool = new Pool(constants.DB_CONFIG);
 // GET /api/users
 exports.getAllUsers = async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT 
-        u.id_user,
-        u.name,
-        u.email,
-        u.phone,
-        u.status,
-        u.last_login,
-        u.NIPP,
-        d.name as department_name,
-        r.role_name as role_name
-      FROM users u
-      LEFT JOIN departments d ON u.id_department = d.id_department
-      LEFT JOIN roles r ON u.id_role = r.id_role
-      ORDER BY u.name ASC
-    `);
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+    let result;
+    if (permission.view_data === 3) {
+      result = await pool.query(`
+        SELECT 
+          u.id_user,
+          u.name,
+          u.email,
+          u.phone,
+          u.status,
+          u.last_login,
+          u.NIPP,
+          d.name as department_name,
+          r.role_name as role_name
+        FROM users u
+        LEFT JOIN departments d ON u.id_department = d.id_department
+        LEFT JOIN roles r ON u.id_role = r.id_role
+        WHERE u.id_user = $1
+        ORDER BY u.name ASC
+      `, [req.user.id_user]);
+    } else if (permission.view_data === 2) {
+      result = await pool.query(`
+        SELECT 
+          u.id_user,
+          u.name,
+          u.email,
+          u.phone,
+          u.status,
+          u.last_login,
+          u.NIPP,
+          d.name as department_name,
+          r.role_name as role_name
+        FROM users u
+        LEFT JOIN departments d ON u.id_department = d.id_department
+        LEFT JOIN roles r ON u.id_role = r.id_role
+        ORDER BY u.name ASC
+      `);
+    } else {
+      return res.status(403).json({ error: 'No view permission' });
+    }
     res.json(result.rows);
   } catch (error) {
     console.error("Error fetching users:", error);
@@ -113,12 +140,25 @@ exports.updateUser = async (req, res) => {
     if (isNaN(userId)) {
       return res.status(400).json({ error: 'Invalid user id' });
     }
-    const { name, email, password, id_department, id_role, status, NIPP, phone } = req.body;
-    // Check if user exists
-    const userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+    let userCheckResult;
+    if (permission.modify_data === 3) {
+      if (userId !== req.user.id_user) {
+        return res.status(403).json({ error: 'No modify permission for other user' });
+      }
+      userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
+    } else if (permission.modify_data === 2) {
+      userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
+    } else {
+      return res.status(403).json({ error: 'No modify permission' });
+    }
     if (userCheckResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
+    const { name, email, password, id_department, id_role, status, NIPP, phone } = req.body;
     // Check if email is already taken by another user
     if (email) {
       const emailCheckResult = await pool.query(
@@ -210,9 +250,21 @@ exports.deleteUser = async (req, res) => {
     if (isNaN(userId)) {
       return res.status(400).json({ error: 'Invalid user id' });
     }
-    
-    // Check if user exists
-    const userCheckResult = await pool.query('SELECT * FROM users WHERE id_user = $1', [userId]);
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+    let userCheckResult;
+    if (permission.remove_data === 3) {
+      if (userId !== req.user.id_user) {
+        return res.status(403).json({ error: 'No remove permission for other user' });
+      }
+      userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
+    } else if (permission.remove_data === 2) {
+      userCheckResult = await pool.query('SELECT id_user FROM users WHERE id_user = $1', [userId]);
+    } else {
+      return res.status(403).json({ error: 'No remove permission' });
+    }
     if (userCheckResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
