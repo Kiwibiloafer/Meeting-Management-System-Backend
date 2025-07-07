@@ -1,12 +1,19 @@
-const { Pool } = require('pg');
-const constants = require('../../config/constants');
-const pool = new Pool(constants.DB_CONFIG);
+const prisma = require('../../config/prisma');
 
 // GET /api/departments
 exports.getAllDepartments = async (req, res) => {
   try {
-    const result = await pool.query('SELECT id_department, name, description FROM departments ORDER BY id_department');
-    res.json(result.rows);
+    const departments = await prisma.department.findMany({
+      select: {
+        id_department: true,
+        name: true,
+        description: true
+      },
+      orderBy: {
+        id_department: 'asc'
+      }
+    });
+    res.json(departments);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch departments' });
   }
@@ -16,9 +23,16 @@ exports.getAllDepartments = async (req, res) => {
 exports.getDepartmentById = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const result = await pool.query('SELECT id_department, name, description FROM departments WHERE id_department = $1', [id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Department not found' });
-    res.json(result.rows[0]);
+    const department = await prisma.department.findUnique({
+      where: { id_department: id },
+      select: {
+        id_department: true,
+        name: true,
+        description: true
+      }
+    });
+    if (!department) return res.status(404).json({ error: 'Department not found' });
+    res.json(department);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch department' });
   }
@@ -29,8 +43,15 @@ exports.createDepartment = async (req, res) => {
   try {
     const { name, description } = req.body;
     if (!name || !description) return res.status(400).json({ error: 'Name and description are required' });
-    const result = await pool.query('INSERT INTO departments (name, description) VALUES ($1, $2) RETURNING id_department, name, description', [name, description]);
-    res.status(201).json(result.rows[0]);
+    const department = await prisma.department.create({
+      data: { name, description },
+      select: {
+        id_department: true,
+        name: true,
+        description: true
+      }
+    });
+    res.status(201).json(department);
   } catch (err) {
     res.status(500).json({ error: 'Failed to create department' });
   }
@@ -42,10 +63,20 @@ exports.updateDepartment = async (req, res) => {
     const id = parseInt(req.params.id);
     const { name, description } = req.body;
     if (!name || !description) return res.status(400).json({ error: 'Name and description are required' });
-    const result = await pool.query('UPDATE departments SET name = $1, description = $2 WHERE id_department = $3 RETURNING id_department, name, description', [name, description, id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Department not found' });
-    res.json(result.rows[0]);
+    const department = await prisma.department.update({
+      where: { id_department: id },
+      data: { name, description },
+      select: {
+        id_department: true,
+        name: true,
+        description: true
+      }
+    });
+    res.json(department);
   } catch (err) {
+    if (err.code === 'P2025') {
+      return res.status(404).json({ error: 'Department not found' });
+    }
     res.status(500).json({ error: 'Failed to update department' });
   }
 };
@@ -54,10 +85,14 @@ exports.updateDepartment = async (req, res) => {
 exports.deleteDepartment = async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-    const result = await pool.query('DELETE FROM departments WHERE id_department = $1 RETURNING id_department', [id]);
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Department not found' });
+    await prisma.department.delete({
+      where: { id_department: id }
+    });
     res.json({ message: 'Department deleted' });
   } catch (err) {
+    if (err.code === 'P2025') {
+      return res.status(404).json({ error: 'Department not found' });
+    }
     res.status(500).json({ error: 'Failed to delete department' });
   }
 }; 

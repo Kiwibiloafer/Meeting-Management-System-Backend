@@ -1,25 +1,22 @@
 const express = require("express");
 const cors = require("cors");
-const constants = require("./src/config/constants");
+const prisma = require("./src/config/prisma");
 const app = express();
-const port = constants.PORT;
+const port = process.env.PORT || 3001;
 const path = require('path');
 
 // Middleware global
 app.use(cors());
 app.use(express.json());
 
-// Test database connection (opsional, bisa dipindah ke config)
-const { Pool } = require('pg');
-const pool = new Pool(constants.DB_CONFIG);
-pool.connect((err, client, release) => {
-  if (err) {
+// Test database connection
+prisma.$connect()
+  .then(() => {
+    console.log("Successfully connected to database");
+  })
+  .catch((err) => {
     console.error("Error connecting to the database:", err);
-    return;
-  }
-  console.log("Successfully connected to database");
-  release();
-});
+  });
 
 // Import router modular
 const meetingRoutes = require('./src/api/routes/meeting.routes');
@@ -56,6 +53,12 @@ app.get('/test', (req, res) => {
 app.use((err, req, res, next) => {
   console.error('Unhandled error:', err);
   res.status(500).json({ error: 'Internal server error' });
+});
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  await prisma.$disconnect();
+  process.exit(0);
 });
 
 // Start server

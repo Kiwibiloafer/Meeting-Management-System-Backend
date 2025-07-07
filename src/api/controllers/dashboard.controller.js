@@ -1,25 +1,42 @@
-const { Pool } = require('pg');
-const constants = require('../../config/constants');
-
-const pool = new Pool(constants.DB_CONFIG);
+const prisma = require('../../config/prisma');
+const { getFacilityNames } = require('./room.controller');
 
 exports.getUpcomingMeetings = async (req, res) => {
   try {
-    const query = `
-      SELECT m.*, r.name as room_name, u.name as organizer_name
-      FROM meetings m
-      JOIN rooms r ON m.id_room = r.id_room
-      JOIN users u ON m.id_user = u.id_user
-      WHERE m.start_datetime > NOW()
-      AND m.status = 'confirmed'
-      ORDER BY m.start_datetime ASC
-      LIMIT 5
-    `;
-    
-    console.log('Executing upcoming meetings query...');
-    const result = await pool.query(query);
-    console.log('Query result:', result.rows);
-    res.json(result.rows);
+    const meetings = await prisma.meeting.findMany({
+      where: {
+        start_datetime: {
+          gt: new Date()
+        },
+        status: 'confirmed'
+      },
+      include: {
+        room: {
+          select: {
+            name: true
+          }
+        },
+        user: {
+          select: {
+            name: true
+          }
+        }
+      },
+      orderBy: {
+        start_datetime: 'asc'
+      },
+      take: 5
+    });
+
+    // Transform data to match expected format
+    const transformedMeetings = meetings.map(meeting => ({
+      ...meeting,
+      room_name: meeting.room?.name,
+      organizer_name: meeting.user?.name
+    }));
+
+    console.log('Query result:', transformedMeetings);
+    res.json(transformedMeetings);
   } catch (error) {
     console.error('Error fetching upcoming meetings:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -28,20 +45,44 @@ exports.getUpcomingMeetings = async (req, res) => {
 
 exports.getTodayMeetings = async (req, res) => {
   try {
-    const query = `
-      SELECT m.*, r.name as room_name, u.name as organizer_name
-      FROM meetings m
-      JOIN rooms r ON m.id_room = r.id_room
-      JOIN users u ON m.id_user = u.id_user
-      WHERE DATE(m.start_datetime) = CURRENT_DATE
-      AND m.status = 'confirmed'
-      ORDER BY m.start_datetime ASC
-    `;
-    
-    console.log('Executing today\'s meetings query...');
-    const result = await pool.query(query);
-    console.log('Query result:', result.rows);
-    res.json(result.rows);
+    const today = new Date();
+    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+
+    const meetings = await prisma.meeting.findMany({
+      where: {
+        start_datetime: {
+          gte: startOfDay,
+          lt: endOfDay
+        },
+        status: 'confirmed'
+      },
+      include: {
+        room: {
+          select: {
+            name: true
+          }
+        },
+        user: {
+          select: {
+            name: true
+          }
+        }
+      },
+      orderBy: {
+        start_datetime: 'asc'
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedMeetings = meetings.map(meeting => ({
+      ...meeting,
+      room_name: meeting.room?.name,
+      organizer_name: meeting.user?.name
+    }));
+
+    console.log('Query result:', transformedMeetings);
+    res.json(transformedMeetings);
   } catch (error) {
     console.error('Error fetching today\'s meetings:', error);
     res.status(500).json({ message: 'Internal server error' });
@@ -50,30 +91,51 @@ exports.getTodayMeetings = async (req, res) => {
 
 exports.getAvailableRooms = async (req, res) => {
   try {
-    const query = `
-      SELECT r.*, l.location as location_name,
-             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
-      FROM rooms r
-      LEFT JOIN location l ON r.id_location = l.id_location
-      LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
-        string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
-      )
-      WHERE r.status = 'available'
-      AND NOT EXISTS (
-        SELECT 1 FROM meetings m
-        WHERE m.id_room = r.id_room
-        AND m.status = 'confirmed'
-        AND NOW() BETWEEN m.start_datetime AND m.end_datetime
-      )
-      GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.id_location, l.location, r.status
-      ORDER BY r.name ASC
-    `;
-    const result = await pool.query(query);
-    res.json(result.rows.map(room => ({
+    // Get rooms that are currently booked
+    const bookedRoomIds = await prisma.meeting.findMany({
+      where: {
+        status: 'confirmed',
+        start_datetime: {
+          lte: new Date()
+        },
+        end_datetime: {
+          gt: new Date()
+        }
+      },
+      select: {
+        id_room: true
+      }
+    });
+
+    const bookedIds = bookedRoomIds.map(meeting => meeting.id_room);
+
+    const rooms = await prisma.room.findMany({
+      where: {
+        status: 'available',
+        id_room: {
+          notIn: bookedIds
+        }
+      },
+      include: {
+        location: {
+          select: {
+            location: true
+          }
+        }
+      },
+      orderBy: {
+        name: 'asc'
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedRooms = await Promise.all(rooms.map(async room => ({
       ...room,
-      location: room.location_name,
-      location_name: undefined
+      location: room.location?.location,
+      facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     })));
+
+    res.json(transformedRooms);
   } catch (error) {
     console.error('Error fetching available rooms:', error);
     res.status(500).json({ message: 'Internal server error' });

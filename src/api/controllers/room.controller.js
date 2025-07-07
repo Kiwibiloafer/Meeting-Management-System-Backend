@@ -1,26 +1,40 @@
-const { Pool } = require('pg');
-const constants = require('../../config/constants');
-const pool = new Pool(constants.DB_CONFIG);
+const prisma = require('../../config/prisma');
+
+async function getFacilityNames(id_facilities) {
+  if (!id_facilities) return [];
+  const ids = id_facilities.split(',').map(x => parseInt(x.trim())).filter(Boolean);
+  if (ids.length === 0) return [];
+  const facilities = await prisma.facility.findMany({
+    where: { id_facilities: { in: ids } },
+    select: { name: true }
+  });
+  return facilities.map(f => f.name);
+}
 
 // GET /api/rooms
 exports.getAllRooms = async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT r.*, l.location as location_name,
-             COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
-      FROM rooms r 
-      LEFT JOIN location l ON r.id_location = l.id_location
-      LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
-        string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
-      )
-      GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.id_location, l.location, r.status
-      ORDER BY r.name ASC
-    `);
-    res.json(result.rows.map(room => ({
+    const rooms = await prisma.room.findMany({
+      include: {
+        location: {
+          select: {
+            location: true
+          }
+        }
+      },
+      orderBy: {
+        name: 'asc'
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedRooms = await Promise.all(rooms.map(async room => ({
       ...room,
-      location: room.location_name,
-      location_name: undefined
+      location: room.location?.location,
+      facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     })));
+
+    res.json(transformedRooms);
   } catch (error) {
     console.error("Error fetching rooms:", error);
     res.status(500).json({ error: "Error fetching rooms" });
@@ -34,34 +48,75 @@ exports.getAvailableRooms = async (req, res) => {
     if (!start || !end) {
       return res.status(400).json({ error: "Start and end datetime are required" });
     }
-    const result = await pool.query(
-      `SELECT r.*, l.location as location_name,
-              COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
-       FROM rooms r 
-       LEFT JOIN location l ON r.id_location = l.id_location
-       LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
-         string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
-       )
-       WHERE r.id_room NOT IN (
-         SELECT DISTINCT m.id_room 
-         FROM meetings m 
-         WHERE (
-           (m.start_datetime <= $1 AND m.end_datetime > $1) OR
-           (m.start_datetime < $2 AND m.end_datetime >= $2) OR
-           (m.start_datetime >= $1 AND m.end_datetime <= $2)
-         )
-         AND m.status IN ('confirmed', 'unconfirmed')
-       )
-       AND r.status = 'available'
-       GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.id_location, l.location, r.status
-       ORDER BY r.name ASC`,
-      [start, end]
-    );
-    res.json(result.rows.map(room => ({
+
+    // Get rooms that are not booked during the specified time
+    const bookedRoomIds = await prisma.meeting.findMany({
+      where: {
+        OR: [
+          {
+            start_datetime: {
+              lte: new Date(start),
+              lt: new Date(end)
+            },
+            end_datetime: {
+              gt: new Date(start)
+            }
+          },
+          {
+            start_datetime: {
+              lt: new Date(end)
+            },
+            end_datetime: {
+              gte: new Date(end)
+            }
+          },
+          {
+            start_datetime: {
+              gte: new Date(start)
+            },
+            end_datetime: {
+              lte: new Date(end)
+            }
+          }
+        ],
+        status: {
+          in: ['confirmed', 'unconfirmed']
+        }
+      },
+      select: {
+        id_room: true
+      }
+    });
+
+    const bookedIds = bookedRoomIds.map(meeting => meeting.id_room);
+
+    const availableRooms = await prisma.room.findMany({
+      where: {
+        id_room: {
+          notIn: bookedIds
+        },
+        status: 'available'
+      },
+      include: {
+        location: {
+          select: {
+            location: true
+          }
+        }
+      },
+      orderBy: {
+        name: 'asc'
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedRooms = await Promise.all(availableRooms.map(async room => ({
       ...room,
-      location: room.location_name,
-      location_name: undefined
+      location: room.location?.location,
+      facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     })));
+
+    res.json(transformedRooms);
   } catch (error) {
     console.error("Error fetching available rooms:", error);
     res.status(500).json({ error: "Failed to fetch available rooms" });
@@ -75,27 +130,32 @@ exports.getRoomById = async (req, res) => {
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
     }
-    const result = await pool.query(
-      `SELECT r.*, l.location as location_name,
-              COALESCE(STRING_AGG(f.name, ', '), 'No facilities') as facility_name
-       FROM rooms r 
-       LEFT JOIN location l ON r.id_location = l.id_location
-       LEFT JOIN facilities f ON f.id_facilities::TEXT = ANY(
-         string_to_array(REPLACE(r.id_facilities, ' ', ''), ',')
-       )
-       WHERE r.id_room = $1
-       GROUP BY r.id_room, r.id_facilities, r.name, r.capacity, r.id_location, l.location, r.status`,
-      [roomId]
-    );
-    if (result.rows.length === 0) {
+
+    const room = await prisma.room.findUnique({
+      where: {
+        id_room: roomId
+      },
+      include: {
+        location: {
+          select: {
+            location: true
+          }
+        }
+      }
+    });
+
+    if (!room) {
       return res.status(404).json({ error: "Room not found" });
     }
-    const room = result.rows[0];
-    res.json({
+
+    // Transform data to match expected format
+    const transformedRoom = {
       ...room,
-      location: room.location_name,
-      location_name: undefined
-    });
+      location: room.location?.location,
+      facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
+    };
+
+    res.json(transformedRoom);
   } catch (error) {
     console.error("Error fetching room:", error);
     res.status(500).json({ error: "Failed to fetch room" });
@@ -109,12 +169,22 @@ exports.createRoom = async (req, res) => {
     if (!name || !capacity || !id_location || !status || !id_facilities) {
       return res.status(400).json({ error: "All fields are required" });
     }
-    await pool.query(
-      `INSERT INTO rooms (name, capacity, id_location, status, id_facilities, id_images)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [name, capacity, id_location, status, id_facilities, id_images || null]
-    );
-    res.status(201).json({ message: "Room created successfully" });
+
+    const newRoom = await prisma.room.create({
+      data: {
+        name,
+        capacity: parseInt(capacity),
+        id_location: parseInt(id_location),
+        status,
+        id_facilities,
+        id_images: id_images || null
+      }
+    });
+
+    res.status(201).json({ 
+      message: "Room created successfully",
+      room: newRoom
+    });
   } catch (error) {
     console.error("Error creating room:", error);
     res.status(500).json({ error: "Failed to create room" });
@@ -128,29 +198,41 @@ exports.updateRoom = async (req, res) => {
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
     }
+
     const { name, capacity, id_location, status, id_facilities, id_images } = req.body;
     if (!name || !capacity || !id_location || !status || !id_facilities) {
       return res.status(400).json({ error: "All fields are required" });
     }
+
     // Check if room exists
-    const checkResult = await pool.query(
-      "SELECT * FROM rooms WHERE id_room = $1",
-      [roomId]
-    );
-    if (checkResult.rows.length === 0) {
+    const existingRoom = await prisma.room.findUnique({
+      where: {
+        id_room: roomId
+      }
+    });
+
+    if (!existingRoom) {
       return res.status(404).json({ error: "Room not found" });
     }
+
     // Update the room
-    const result = await pool.query(
-      `UPDATE rooms 
-       SET name = $1, capacity = $2, id_location = $3, status = $4, id_facilities = $5, id_images = $6
-       WHERE id_room = $7
-       RETURNING *`,
-      [name, capacity, id_location, status, id_facilities, id_images || null, roomId]
-    );
+    const updatedRoom = await prisma.room.update({
+      where: {
+        id_room: roomId
+      },
+      data: {
+        name,
+        capacity: parseInt(capacity),
+        id_location: parseInt(id_location),
+        status,
+        id_facilities,
+        id_images: id_images || null
+      }
+    });
+
     res.json({ 
       message: "Room updated successfully",
-      room: result.rows[0]
+      room: updatedRoom
     });
   } catch (error) {
     console.error("Error updating room:", error);
@@ -165,38 +247,47 @@ exports.deleteRoom = async (req, res) => {
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
     }
+
     // Check if room exists
-    const roomCheck = await pool.query(
-      "SELECT * FROM rooms WHERE id_room = $1",
-      [roomId]
-    );
-    if (roomCheck.rows.length === 0) {
+    const existingRoom = await prisma.room.findUnique({
+      where: {
+        id_room: roomId
+      }
+    });
+
+    if (!existingRoom) {
       return res.status(404).json({ error: "Room not found" });
     }
+
     // Check if room has any meetings
-    const meetingCheck = await pool.query(
-      "SELECT * FROM meetings WHERE id_room = $1",
-      [roomId]
-    );
-    if (meetingCheck.rows.length > 0) {
+    const meetings = await prisma.meeting.findMany({
+      where: {
+        id_room: roomId
+      }
+    });
+
+    if (meetings.length > 0) {
       return res.status(400).json({ 
         error: "Cannot delete room. Room has associated meetings. Please delete or reschedule meetings first." 
       });
     }
+
     // Delete the room
-    const deleteResult = await pool.query(
-      "DELETE FROM rooms WHERE id_room = $1 RETURNING *",
-      [roomId]
-    );
-    if (deleteResult.rows.length === 0) {
-      return res.status(500).json({ error: "Failed to delete room" });
-    }
+    const deletedRoom = await prisma.room.delete({
+      where: {
+        id_room: roomId
+      }
+    });
+
     res.json({ 
       message: "Room deleted successfully",
-      deletedRoom: deleteResult.rows[0]
+      deletedRoom
     });
   } catch (error) {
     console.error("Error deleting room:", error);
     res.status(500).json({ error: "Failed to delete room" });
   }
 }; 
+
+module.exports.getFacilityNames = getFacilityNames;
+// Jika ada export lain, tambahkan di sini juga 

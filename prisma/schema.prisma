@@ -1,0 +1,175 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ENUM Types
+enum MeetingStatus {
+  confirmed
+  unconfirmed
+  canceled
+}
+
+enum RoomStatus {
+  available
+  unavailable
+}
+
+enum UserStatus {
+  active
+  inactive
+}
+
+// Models
+model Department {
+  id_department Int      @id @default(autoincrement())
+  name          String?  @db.VarChar(100)
+  description   String?
+  users         User[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("departments")
+}
+
+model DetailPermission {
+  id_detail_permission Int      @id @default(autoincrement())
+  detail               String   @db.VarChar(50)
+  permissions          Permission[] @relation("ViewPermission")
+  modifyPermissions    Permission[] @relation("ModifyPermission")
+  removePermissions    Permission[] @relation("RemovePermission")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("detail_permission")
+}
+
+model Facility {
+  id_facilities Int      @id @default(autoincrement())
+  name          String?  @db.VarChar(100)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("facilities")
+}
+
+model Image {
+  id_images Int      @id @default(autoincrement())
+  path      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("images")
+}
+
+model Location {
+  id_location Int      @id @default(autoincrement())
+  location    String   @db.VarChar(255)
+  rooms       Room[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("location")
+}
+
+model Menu {
+  id_menu     Int          @id @default(autoincrement())
+  menu        String       @db.VarChar(100)
+  permissions Permission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("menu")
+}
+
+model Role {
+  id_role     Int          @id @default(autoincrement())
+  role_name   String       @unique @db.VarChar(50)
+  users       User[]
+  permissions Permission[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("roles")
+}
+
+model User {
+  id_user       Int        @id @default(autoincrement())
+  id_department Int?
+  id_role       Int?
+  name          String?    @db.VarChar(100)
+  nipp          Int?
+  email         String?    @unique @db.VarChar(100)
+  password      String?    @db.VarChar(100)
+  phone         String?    @db.VarChar(20)
+  status        UserStatus?
+  last_login    DateTime?
+  department    Department? @relation(fields: [id_department], references: [id_department])
+  role          Role?      @relation(fields: [id_role], references: [id_role])
+  meetings      Meeting[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@map("users")
+}
+
+model Room {
+  id_room       Int        @id @default(autoincrement())
+  id_facilities String?
+  name          String?    @db.VarChar(100)
+  capacity      Int?
+  status        RoomStatus?
+  id_location   Int?
+  id_images     String?
+  location      Location?  @relation(fields: [id_location], references: [id_location])
+  meetings      Meeting[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@map("rooms")
+}
+
+model Meeting {
+  id_meeting     Int           @id @default(autoincrement())
+  id_user        Int?
+  id_room        Int?
+  title          String?       @db.VarChar(200)
+  description    String?
+  start_datetime DateTime?
+  end_datetime   DateTime?
+  status         MeetingStatus?
+  participants   Int?
+  external       String?
+  user           User?         @relation(fields: [id_user], references: [id_user])
+  room           Room?         @relation(fields: [id_room], references: [id_room])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@map("meetings")
+}
+
+model Permission {
+  id_permission     Int              @id @default(autoincrement())
+  id_menu           Int?
+  id_role           Int?
+  add_data          Boolean          @default(false)
+  view_data         Int?
+  modify_data       Int?
+  remove_data       Int?
+  menu              Menu?            @relation(fields: [id_menu], references: [id_menu])
+  role              Role?            @relation(fields: [id_role], references: [id_role])
+  viewPermission    DetailPermission? @relation("ViewPermission", fields: [view_data], references: [id_detail_permission])
+  modifyPermission  DetailPermission? @relation("ModifyPermission", fields: [modify_data], references: [id_detail_permission])
+  removePermission  DetailPermission? @relation("RemovePermission", fields: [remove_data], references: [id_detail_permission])
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@map("permission")
+}

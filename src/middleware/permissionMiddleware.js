@@ -1,6 +1,4 @@
-const { Pool } = require('pg');
-const constants = require('../config/constants');
-const pool = new Pool(constants.DB_CONFIG);
+const prisma = require('../config/prisma');
 
 function checkPermission(action) {
   return async (req, res, next) => {
@@ -21,22 +19,21 @@ function checkPermission(action) {
       console.log('PERMISSION DEBUG', { id_role, menuName });
 
       // Check permission in database
-      const result = await pool.query(
-        `SELECT p.* 
-         FROM permission p
-         JOIN menu m ON p.id_menu = m.id_menu
-         WHERE p.id_role = $1 AND m.menu = $2`,
-        [id_role, menuName]
-      );
+      const permission = await prisma.permission.findFirst({
+        where: {
+          id_role: id_role,
+          menu: {
+            menu: menuName
+          }
+        }
+      });
 
       // DEBUG LOG
-      console.log('PERMISSION QUERY RESULT', result.rows);
+      console.log('PERMISSION QUERY RESULT', permission);
 
-      if (result.rows.length === 0) {
+      if (!permission) {
         return res.status(403).json({ error: 'No permission for this menu' });
       }
-
-      const permission = result.rows[0];
 
       // Check specific action permission
       switch (action) {

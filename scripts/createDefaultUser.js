@@ -1,8 +1,13 @@
 const { Pool } = require('pg');
-const constants = require('../src/config/constants');
 const bcrypt = require('bcrypt');
 
-const pool = new Pool(constants.DB_CONFIG);
+const pool = new Pool({
+  user: 'postgres',
+  host: 'localhost',
+  database: 'meeting_db',
+  password: 'postgres',
+  port: 5432,
+});
 
 async function createDefaultUser() {
   try {

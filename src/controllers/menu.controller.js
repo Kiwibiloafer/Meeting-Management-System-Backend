@@ -1,22 +1,37 @@
-const { Pool } = require('pg');
-const constants = require('../config/constants');
-const pool = new Pool(constants.DB_CONFIG);
+const prisma = require('../config/prisma');
 
 const getUserMenu = async (req, res) => {
   try {
     const { id_role } = req.user;
 
-    const result = await pool.query(
-      `SELECT m.id_menu, m.menu, 
-              p.add_data, p.view_data, p.modify_data, p.remove_data
-       FROM menu m
-       LEFT JOIN permission p ON m.id_menu = p.id_menu
-       WHERE p.id_role = $1 AND p.view_data > 1
-       ORDER BY m.id_menu`,
-      [id_role]
-    );
+    const menus = await prisma.menu.findMany({
+      select: {
+        id_menu: true,
+        menu: true,
+        permissions: {
+          where: {
+            id_role: id_role,
+            view_data: {
+              gt: 1
+            }
+          },
+          select: {
+            add_data: true,
+            view_data: true,
+            modify_data: true,
+            remove_data: true
+          }
+        }
+      },
+      orderBy: {
+        id_menu: 'asc'
+      }
+    });
 
-    res.json(result.rows);
+    // Filter menus that have permissions
+    const filteredMenus = menus.filter(menu => menu.permissions.length > 0);
+
+    res.json(filteredMenus);
   } catch (error) {
     console.error('Error fetching user menu:', error);
     res.status(500).json({ error: 'Failed to fetch user menu' });
@@ -25,8 +40,12 @@ const getUserMenu = async (req, res) => {
 
 const getAllMenus = async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM menu ORDER BY id_menu');
-    res.json(result.rows);
+    const menus = await prisma.menu.findMany({
+      orderBy: {
+        id_menu: 'asc'
+      }
+    });
+    res.json(menus);
   } catch (error) {
     console.error('Error fetching all menus:', error);
     res.status(500).json({ error: 'Failed to fetch menus' });
@@ -37,16 +56,43 @@ const getUserPermissions = async (req, res) => {
   try {
     const { id_role } = req.params;
 
-    const result = await pool.query(
-      `SELECT m.id_menu, m.menu, 
-              p.add_data, p.view_data, p.modify_data, p.remove_data
-       FROM menu m
-       LEFT JOIN permission p ON m.id_menu = p.id_menu AND p.id_role = $1
-       ORDER BY m.id_menu`,
-      [id_role]
-    );
+    const menus = await prisma.menu.findMany({
+      select: {
+        id_menu: true,
+        menu: true,
+        permissions: {
+          where: {
+            id_role: parseInt(id_role)
+          },
+          select: {
+            add_data: true,
+            view_data: true,
+            modify_data: true,
+            remove_data: true
+          }
+        }
+      },
+      orderBy: {
+        id_menu: 'asc'
+      }
+    });
 
-    res.json(result.rows);
+    // Pastikan setiap menu punya objek permission (default jika tidak ada)
+    const result = menus.map(menu => {
+      const perm = menu.permissions[0] || {
+        add_data: false,
+        view_data: 1,
+        modify_data: 1,
+        remove_data: 1
+      };
+      return {
+        id_menu: menu.id_menu,
+        menu: menu.menu,
+        ...perm
+      };
+    });
+
+    res.json(result);
   } catch (error) {
     console.error('Error fetching user permissions:', error);
     res.status(500).json({ error: 'Failed to fetch permissions' });
@@ -54,41 +100,35 @@ const getUserPermissions = async (req, res) => {
 };
 
 const updateUserPermissions = async (req, res) => {
-  const client = await pool.connect();
   try {
     const { id_role } = req.params;
     const { permissions } = req.body;
 
-    await client.query('BEGIN');
-
     // Delete existing permissions
-    await client.query('DELETE FROM permission WHERE id_role = $1', [id_role]);
+    await prisma.permission.deleteMany({
+      where: {
+        id_role: parseInt(id_role)
+      }
+    });
 
     // Insert new permissions
-    for (const perm of permissions) {
-      await client.query(
-        `INSERT INTO permission 
-         (id_menu, id_role, add_data, view_data, modify_data, remove_data)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          perm.id_menu,
-          id_role,
-          perm.add_data,
-          perm.view_data,
-          perm.modify_data,
-          perm.remove_data,
-        ]
-      );
-    }
+    const permissionData = permissions.map(perm => ({
+      id_menu: parseInt(perm.id_menu),
+      id_role: parseInt(id_role),
+      add_data: perm.add_data,
+      view_data: perm.view_data,
+      modify_data: perm.modify_data,
+      remove_data: perm.remove_data
+    }));
 
-    await client.query('COMMIT');
+    await prisma.permission.createMany({
+      data: permissionData
+    });
+
     res.json({ message: 'Permissions updated successfully' });
   } catch (error) {
-    await client.query('ROLLBACK');
     console.error('Error updating permissions:', error);
     res.status(500).json({ error: 'Failed to update permissions' });
-  } finally {
-    client.release();
   }
 };
 
