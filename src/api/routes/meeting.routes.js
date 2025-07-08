@@ -11,7 +11,6 @@ router.get('/schedule', authenticateToken, meetingController.getMeetingSchedule)
 router.get('/:id', authenticateToken, meetingController.getMeetingById);
 router.post('/', authenticateToken, meetingController.createMeeting);
 router.put('/:id', authenticateToken, meetingController.updateMeeting);
-router.put('/:id/status', authenticateToken, meetingController.updateMeetingStatus);
 router.put('/:id/cancel', authenticateToken, meetingController.cancelMeeting);
 router.delete('/:id', authenticateToken, meetingController.deleteMeeting);
 

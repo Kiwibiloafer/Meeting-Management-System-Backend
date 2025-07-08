@@ -368,56 +368,6 @@ exports.updateMeeting = async (req, res) => {
   }
 };
 
-// PUT /api/meetings/:id/status
-exports.updateMeetingStatus = async (req, res) => {
-  try {
-    const meetingId = parseInt(req.params.id);
-    if (isNaN(meetingId)) {
-      return res.status(400).json({ error: "Invalid meeting id" });
-    }
-
-    const { status } = req.body;
-    if (!status || !['confirmed', 'unconfirmed', 'canceled'].includes(status)) {
-      return res.status(400).json({ error: "Invalid status" });
-    }
-
-    const permission = req.permission;
-    if (!permission) {
-      return res.status(403).json({ error: 'No permission' });
-    }
-
-    if (permission.modify_data !== 2) {
-      return res.status(403).json({ error: 'No modify permission' });
-    }
-
-    // Check if meeting exists
-    const existingMeeting = await prisma.meeting.findUnique({
-      where: {
-        id_meeting: meetingId
-      }
-    });
-
-    if (!existingMeeting) {
-      return res.status(404).json({ error: "Meeting not found" });
-    }
-
-    // Update meeting status
-    const updatedMeeting = await prisma.meeting.update({
-      where: {
-        id_meeting: meetingId
-      },
-      data: {
-        status
-      }
-    });
-
-    res.json(updatedMeeting);
-  } catch (error) {
-    console.error("Error updating meeting status:", error);
-    res.status(500).json({ error: "Failed to update meeting status" });
-  }
-};
-
 // PUT /api/meetings/:id/cancel
 exports.cancelMeeting = async (req, res) => {
   try {

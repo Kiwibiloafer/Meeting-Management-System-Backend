@@ -3,6 +3,8 @@ const prisma = require('../config/prisma');
 function checkPermission(action) {
   return async (req, res, next) => {
     try {
+      // DEBUG: Log user info
+      console.log('USER DEBUG', req.user);
       const { id_role } = req.user;
       // Skip permission check for non-menu endpoints
       if (
@@ -13,13 +15,13 @@ function checkPermission(action) {
       }
       // Ambil segment kedua setelah /api/ (misal: /api/users -> 'users')
       const segments = req.baseUrl.split('/');
-      const menuName = segments[2];
+      let menuName = segments[2];
 
       // DEBUG LOG
       console.log('PERMISSION DEBUG', { id_role, menuName });
 
-      // Check permission in database
-      const permission = await prisma.permission.findFirst({
+      // Check permission in database (try raw, then with dashes replaced by spaces)
+      let permission = await prisma.permission.findFirst({
         where: {
           id_role: id_role,
           menu: {
@@ -27,6 +29,17 @@ function checkPermission(action) {
           }
         }
       });
+      if (!permission && menuName.includes('-')) {
+        const altMenuName = menuName.replace(/-/g, ' ');
+        permission = await prisma.permission.findFirst({
+          where: {
+            id_role: id_role,
+            menu: {
+              menu: altMenuName
+            }
+          }
+        });
+      }
 
       // DEBUG LOG
       console.log('PERMISSION QUERY RESULT', permission);
