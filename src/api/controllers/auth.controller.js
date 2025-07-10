@@ -35,6 +35,45 @@ exports.login = async (req, res) => {
   }
 };
 
+// GET /api/auth/profile
+exports.getProfile = async (req, res) => {
+  try {
+    const userId = req.user.id_user;
+    
+    const user = await prisma.user.findUnique({
+      where: { id_user: userId },
+      select: {
+        id_user: true,
+        name: true,
+        email: true,
+        phone: true,
+        status: true,
+        last_login: true,
+        nipp: true,
+        department: {
+          select: {
+            name: true
+          }
+        },
+        role: {
+          select: {
+            role_name: true
+          }
+        }
+      }
+    });
+    
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    
+    res.json(user);
+  } catch (error) {
+    console.error("Profile error:", error);
+    res.status(500).json({ error: "Error fetching profile" });
+  }
+};
+
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {

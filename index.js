@@ -16,7 +16,7 @@ prisma.$connect()
   })
   .catch((err) => {
     console.error("Error connecting to the database:", err);
-  });
+});
 
 // Import router modular
 const meetingRoutes = require('./src/api/routes/meeting.routes');
@@ -32,6 +32,7 @@ const departmentRoutes = require('./src/api/routes/department.routes');
 const menuRoutes = require('./src/routes/menu.routes');
 const landingRoutes = require('./src/api/routes/landing.routes');
 const meetingApprovalRoutes = require('./src/api/routes/meetingApproval.routes');
+const meetingRoomsRoutes = require('./src/api/routes/meetingRooms.routes');
 
 // Mount router
 app.use('/api/meetings', meetingRoutes);
@@ -47,6 +48,7 @@ app.use('/api/departments', departmentRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/landing', landingRoutes);
 app.use('/api/meeting-approval', meetingApprovalRoutes);
+app.use('/api/meeting-rooms', meetingRoomsRoutes);
 app.use('/uploads/images', express.static(path.join(__dirname, 'uploads/images')));
 
 app.get('/test', (req, res) => {

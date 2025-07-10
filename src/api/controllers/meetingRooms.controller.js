@@ -1,0 +1,284 @@
+const prisma = require('../../config/prisma');
+
+// Get all meeting rooms with detailed information
+const getAllMeetingRooms = async (req, res) => {
+  try {
+    const meetingRooms = await prisma.room.findMany({
+      include: {
+        location: {
+          select: {
+            id_location: true,
+            location: true,
+          }
+        },
+        meetings: {
+          where: {
+            start_datetime: {
+              gte: new Date(),
+            },
+          },
+          select: {
+            id_meeting: true,
+            title: true,
+            start_datetime: true,
+            end_datetime: true,
+            status: true,
+          },
+          orderBy: {
+            start_datetime: 'asc',
+          },
+          take: 5, // Get only next 5 meetings
+        },
+        _count: {
+          select: {
+            meetings: true,
+          }
+        }
+      },
+      orderBy: {
+        name: 'asc',
+      }
+    });
+
+    // Get all facilities for mapping
+    const allFacilities = await prisma.facility.findMany({
+      select: {
+        id_facilities: true,
+        name: true,
+      }
+    });
+
+    // Create facilities map
+    const facilitiesMap = {};
+    allFacilities.forEach(facility => {
+      facilitiesMap[facility.id_facilities] = facility.name;
+    });
+
+    // Transform data to include availability status
+    const roomsWithStatus = meetingRooms.map(room => {
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      // Get today's meetings for this room
+      const todaysMeetings = room.meetings.filter(meeting => {
+        const meetingDate = new Date(meeting.start_datetime);
+        return meetingDate >= today && meetingDate < tomorrow;
+      });
+
+      // Calculate availability
+      const isAvailable = todaysMeetings.length === 0;
+      const nextMeeting = todaysMeetings.length > 0 ? todaysMeetings[0] : null;
+
+      // Parse facilities from text field
+      let facilities = [];
+      if (room.id_facilities) {
+        const facilityIds = room.id_facilities.split(',').map(id => id.trim());
+        facilities = facilityIds.map(id => ({
+          id: parseInt(id),
+          name: facilitiesMap[parseInt(id)] || `Facility ${id}`,
+          icon: 'building', // Default icon
+        })).filter(f => f.name); // Only include facilities that exist
+      }
+
+      return {
+        id: room.id_room,
+        name: room.name,
+        capacity: room.capacity,
+        floor: room.floor || 1, // Default floor if not set
+        description: room.description || '',
+        image: room.id_images || '/room1.jpg', // Default image
+        location: {
+          id: room.location?.id_location,
+          name: room.location?.location || 'Unknown Location',
+        },
+        facilities: facilities,
+        status: isAvailable ? 'available' : 'unavailable',
+        todaysMeetings: todaysMeetings,
+        nextMeeting: nextMeeting,
+        totalMeetings: room._count.meetings,
+        createdAt: room.createdAt,
+        updatedAt: room.updatedAt,
+      };
+    });
+
+    res.json(roomsWithStatus);
+  } catch (error) {
+    console.error('Error fetching meeting rooms:', error);
+    res.status(500).json({ error: 'Failed to fetch meeting rooms' });
+  }
+};
+
+// Get meeting room by ID with detailed information
+const getMeetingRoomById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    
+    const meetingRoom = await prisma.room.findUnique({
+      where: {
+        id_room: parseInt(id),
+      },
+      include: {
+        location: {
+          select: {
+            id_location: true,
+            location: true,
+          }
+        },
+        meetings: {
+          where: {
+            start_datetime: {
+              gte: new Date(),
+            },
+          },
+          select: {
+            id_meeting: true,
+            title: true,
+            start_datetime: true,
+            end_datetime: true,
+            status: true,
+            participants: true,
+            external: true,
+            user: {
+              select: {
+                name: true,
+              }
+            }
+          },
+          orderBy: {
+            start_datetime: 'asc',
+          },
+        },
+        _count: {
+          select: {
+            meetings: true,
+          }
+        }
+      }
+    });
+
+    if (!meetingRoom) {
+      return res.status(404).json({ error: 'Meeting room not found' });
+    }
+
+    // Get all facilities for mapping
+    const allFacilities = await prisma.facility.findMany({
+      select: {
+        id_facilities: true,
+        name: true,
+      }
+    });
+
+    // Create facilities map
+    const facilitiesMap = {};
+    allFacilities.forEach(facility => {
+      facilitiesMap[facility.id_facilities] = facility.name;
+    });
+
+    // Calculate availability status
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const todaysMeetings = meetingRoom.meetings.filter(meeting => {
+      const meetingDate = new Date(meeting.start_datetime);
+      return meetingDate >= today && meetingDate < tomorrow;
+    });
+
+    const isAvailable = todaysMeetings.length === 0;
+    const nextMeeting = todaysMeetings.length > 0 ? todaysMeetings[0] : null;
+
+    // Parse facilities from text field
+    let facilities = [];
+    if (meetingRoom.id_facilities) {
+      const facilityIds = meetingRoom.id_facilities.split(',').map(id => id.trim());
+      facilities = facilityIds.map(id => ({
+        id: parseInt(id),
+        name: facilitiesMap[parseInt(id)] || `Facility ${id}`,
+        icon: 'building', // Default icon
+      })).filter(f => f.name); // Only include facilities that exist
+    }
+
+    const roomWithStatus = {
+      id: meetingRoom.id_room,
+      name: meetingRoom.name,
+      capacity: meetingRoom.capacity,
+      floor: meetingRoom.floor || 1,
+      description: meetingRoom.description || '',
+      image: meetingRoom.id_images || '/room1.jpg',
+      location: {
+        id: meetingRoom.location?.id_location,
+        name: meetingRoom.location?.location || 'Unknown Location',
+      },
+      facilities: facilities,
+      status: isAvailable ? 'available' : 'unavailable',
+      todaysMeetings: todaysMeetings,
+      nextMeeting: nextMeeting,
+      totalMeetings: meetingRoom._count.meetings,
+      createdAt: meetingRoom.createdAt,
+      updatedAt: meetingRoom.updatedAt,
+    };
+
+    res.json(roomWithStatus);
+  } catch (error) {
+    console.error('Error fetching meeting room:', error);
+    res.status(500).json({ error: 'Failed to fetch meeting room' });
+  }
+};
+
+// Get meeting room availability for a specific date
+const getMeetingRoomAvailability = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { date } = req.query;
+    
+    const targetDate = date ? new Date(date) : new Date();
+    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    const meetings = await prisma.meeting.findMany({
+      where: {
+        id_room: parseInt(id),
+        start_datetime: {
+          gte: startOfDay,
+          lt: endOfDay,
+        },
+      },
+      select: {
+        id_meeting: true,
+        title: true,
+        start_datetime: true,
+        end_datetime: true,
+        status: true,
+        participants: true,
+        external: true,
+        user: {
+          select: {
+            name: true,
+          }
+        }
+      },
+      orderBy: {
+        start_datetime: 'asc',
+      }
+    });
+
+    res.json({
+      date: targetDate.toISOString().split('T')[0],
+      meetings: meetings,
+      totalMeetings: meetings.length,
+    });
+  } catch (error) {
+    console.error('Error fetching meeting room availability:', error);
+    res.status(500).json({ error: 'Failed to fetch meeting room availability' });
+  }
+};
+
+module.exports = {
+  getAllMeetingRooms,
+  getMeetingRoomById,
+  getMeetingRoomAvailability,
+}; 
