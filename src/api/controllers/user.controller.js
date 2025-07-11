@@ -156,7 +156,7 @@ exports.getUserById = async (req, res) => {
 // POST /api/users
 exports.createUser = async (req, res) => {
   try {
-    const { name, email, password, phone, id_department, id_role, NIPP } = req.body;
+    const { name, email, password, phone, id_department, id_role, NIPP, id_images } = req.body;
     if (!name || !email || !password || !phone || !id_department || !id_role || !NIPP) {
       return res.status(400).json({ error: "All fields are required" });
     }
@@ -183,7 +183,8 @@ exports.createUser = async (req, res) => {
         id_department: parseInt(id_department),
         id_role: parseInt(id_role),
         nipp: parseInt(NIPP),
-        status: 'active'
+        status: 'active',
+        id_images: id_images ? parseInt(id_images) : null
       },
       select: {
         id_user: true,
@@ -193,7 +194,8 @@ exports.createUser = async (req, res) => {
         id_department: true,
         id_role: true,
         nipp: true,
-        status: true
+        status: true,
+        id_images: true
       }
     });
 
@@ -206,7 +208,8 @@ exports.createUser = async (req, res) => {
       id_department: newUser.id_department,
       id_role: newUser.id_role,
       NIPP: newUser.nipp,
-      status: newUser.status
+      status: newUser.status,
+      id_images: newUser.id_images
     };
 
     res.status(201).json(transformedUser);
@@ -250,7 +253,7 @@ exports.updateUser = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const { name, email, password, id_department, id_role, status, NIPP, phone } = req.body;
+    const { name, email, password, id_department, id_role, status, NIPP, phone, id_images } = req.body;
 
     // Check if email is already taken by another user
     if (email) {
@@ -278,6 +281,7 @@ exports.updateUser = async (req, res) => {
     if (status) updateData.status = status;
     if (NIPP) updateData.nipp = parseInt(NIPP);
     if (phone) updateData.phone = phone;
+    if (id_images !== undefined) updateData.id_images = id_images ? parseInt(id_images) : null;
 
     const updatedUser = await prisma.user.update({
       where: { id_user: userId },
@@ -300,7 +304,8 @@ exports.updateUser = async (req, res) => {
           select: {
             role_name: true
           }
-        }
+        },
+        id_images: true
       }
     });
 
@@ -315,7 +320,8 @@ exports.updateUser = async (req, res) => {
       NIPP: updatedUser.nipp,
       status: updatedUser.status,
       department_name: updatedUser.department?.name,
-      role_name: updatedUser.role?.role_name
+      role_name: updatedUser.role?.role_name,
+      id_images: updatedUser.id_images
     };
 
     res.json(transformedUser);

@@ -50,6 +50,13 @@ exports.getProfile = async (req, res) => {
         status: true,
         last_login: true,
         nipp: true,
+        id_images: true,
+        image: {
+          select: {
+            id_images: true,
+            path: true
+          }
+        },
         department: {
           select: {
             name: true
@@ -66,8 +73,17 @@ exports.getProfile = async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: "User not found" });
     }
-    
-    res.json(user);
+
+    // Compose profileImageUrl if image exists
+    let profileImageUrl = null;
+    if (user.image && user.image.path) {
+      profileImageUrl = `http://localhost:3001/images/${user.image.id_images}`;
+    }
+
+    res.json({
+      ...user,
+      profileImageUrl,
+    });
   } catch (error) {
     console.error("Profile error:", error);
     res.status(500).json({ error: "Error fetching profile" });

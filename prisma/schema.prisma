@@ -65,6 +65,7 @@ model Image {
   path      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  users     User[]   // back relation
 
   @@map("images")
 }
@@ -114,6 +115,8 @@ model User {
   department    Department? @relation(fields: [id_department], references: [id_department])
   role          Role?      @relation(fields: [id_role], references: [id_role])
   meetings      Meeting[]
+  id_images     Int?       // new field for profile image
+  image         Image?     @relation(fields: [id_images], references: [id_images])
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 

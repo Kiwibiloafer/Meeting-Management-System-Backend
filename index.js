@@ -50,6 +50,7 @@ app.use('/api/landing', landingRoutes);
 app.use('/api/meeting-approval', meetingApprovalRoutes);
 app.use('/api/meeting-rooms', meetingRoomsRoutes);
 app.use('/uploads/images', express.static(path.join(__dirname, 'uploads/images')));
+app.use('/images', require('./src/api/routes/image.routes'));
 
 app.get('/test', (req, res) => {
   res.json({ message: "Server is running" });

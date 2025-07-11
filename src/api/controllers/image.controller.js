@@ -37,6 +37,11 @@ exports.getImageById = async (req, res) => {
       return res.status(404).json({ error: 'Image not found' });
     }
     const imagePath = path.join(__dirname, '../../../uploads/images', image.path);
+    console.log('Mau ambil file:', imagePath);
+    if (!fs.existsSync(imagePath)) {
+      console.error('File tidak ditemukan:', imagePath);
+      return res.status(404).json({ error: 'Image file not found on disk' });
+    }
     res.sendFile(imagePath);
   } catch (error) {
     console.error('Error fetching image:', error);
