@@ -28,11 +28,11 @@ const authRoutes = require('./src/api/routes/auth.routes');
 const dashboardRoutes = require('./src/api/routes/dashboard.routes');
 const imageRoutes = require('./src/api/routes/image.routes');
 const roleRoutes = require('./src/api/routes/role.routes');
-const departmentRoutes = require('./src/api/routes/department.routes');
 const menuRoutes = require('./src/routes/menu.routes');
 const landingRoutes = require('./src/api/routes/landing.routes');
 const meetingApprovalRoutes = require('./src/api/routes/meetingApproval.routes');
 const meetingRoomsRoutes = require('./src/api/routes/meetingRooms.routes');
+const unitRoutes = require('./src/api/routes/unit.routes');
 
 // Mount router
 app.use('/api/meetings', meetingRoutes);
@@ -44,7 +44,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/images', imageRoutes);
 app.use('/api/roles', roleRoutes);
-app.use('/api/departments', departmentRoutes);
+app.use('/api/units', unitRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/landing', landingRoutes);
 app.use('/api/meeting-approval', meetingApprovalRoutes);

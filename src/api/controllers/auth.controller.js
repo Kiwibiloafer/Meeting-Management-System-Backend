@@ -57,7 +57,7 @@ exports.getProfile = async (req, res) => {
             path: true
           }
         },
-        department: {
+        unit: {
           select: {
             name: true
           }
@@ -94,7 +94,7 @@ exports.getProfile = async (req, res) => {
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, NIPP, phone, id_department, id_role } = req.body;
+    const { name, email, password, NIPP, phone, id_unit, id_role } = req.body;
     
     // Check if email already exists
     const existingUser = await prisma.user.findUnique({
@@ -114,7 +114,7 @@ exports.register = async (req, res) => {
         password: hashedPassword,
         nipp: parseInt(NIPP),
         phone,
-        id_department: parseInt(id_department),
+        id_unit: parseInt(id_unit),
         id_role: parseInt(id_role),
         status: 'active'
       }

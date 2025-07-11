@@ -28,15 +28,15 @@ enum UserStatus {
 }
 
 // Models
-model Department {
-  id_department Int      @id @default(autoincrement())
-  name          String?  @db.VarChar(100)
-  description   String?
-  users         User[]
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+model Unit {
+  id_unit     Int      @id @default(autoincrement())
+  name        String?  @db.VarChar(100)
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  @@map("departments")
+  @@map("units")
 }
 
 model DetailPermission {
@@ -103,7 +103,7 @@ model Role {
 
 model User {
   id_user       Int        @id @default(autoincrement())
-  id_department Int?
+  id_unit       Int?
   id_role       Int?
   name          String?    @db.VarChar(100)
   nipp          Int?
@@ -112,7 +112,7 @@ model User {
   phone         String?    @db.VarChar(20)
   status        UserStatus?
   last_login    DateTime?
-  department    Department? @relation(fields: [id_department], references: [id_department])
+  unit          Unit?      @relation(fields: [id_unit], references: [id_unit])
   role          Role?      @relation(fields: [id_role], references: [id_role])
   meetings      Meeting[]
   id_images     Int?       // new field for profile image
