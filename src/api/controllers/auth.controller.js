@@ -77,7 +77,8 @@ exports.getProfile = async (req, res) => {
     // Compose profileImageUrl if image exists
     let profileImageUrl = null;
     if (user.image && user.image.path) {
-      profileImageUrl = `http://localhost:3001/images/${user.image.id_images}`;
+      const baseUrl = process.env.BASE_URL || 'http://localhost:3001';
+      profileImageUrl = `${baseUrl}/images/${user.image.id_images}`;
     }
 
     res.json({

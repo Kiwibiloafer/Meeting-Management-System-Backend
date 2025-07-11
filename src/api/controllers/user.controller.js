@@ -111,6 +111,13 @@ exports.getUserById = async (req, res) => {
         last_login: true,
         nipp: true,
         phone: true,
+        id_images: true,
+        image: {
+          select: {
+            id_images: true,
+            path: true
+          }
+        },
         department: {
           select: {
             name: true
@@ -140,7 +147,9 @@ exports.getUserById = async (req, res) => {
       NIPP: user.nipp,
       phone: user.phone,
       department_name: user.department?.name,
-      role_name: user.role?.role_name
+      role_name: user.role?.role_name,
+      id_images: user.id_images,
+      image: user.image
     };
 
     res.json(transformedUser);
@@ -283,6 +292,9 @@ exports.updateUser = async (req, res) => {
     if (phone) updateData.phone = phone;
     if (id_images !== undefined) updateData.id_images = id_images ? parseInt(id_images) : null;
 
+    const oldImageId = userCheck.id_images;
+    const newImageId = id_images !== undefined && id_images !== null && id_images !== '' ? parseInt(id_images) : null;
+
     const updatedUser = await prisma.user.update({
       where: { id_user: userId },
       data: updateData,
@@ -308,6 +320,20 @@ exports.updateUser = async (req, res) => {
         id_images: true
       }
     });
+
+    // Hapus image lama jika diganti atau dihapus
+    if (oldImageId && oldImageId !== newImageId) {
+      const oldImage = await prisma.image.findUnique({ where: { id_images: oldImageId } });
+      if (oldImage) {
+        const fs = require('fs');
+        const path = require('path');
+        const imagePath = path.join(__dirname, '../../../uploads/images', oldImage.path);
+        if (fs.existsSync(imagePath)) {
+          fs.unlinkSync(imagePath);
+        }
+        await prisma.image.delete({ where: { id_images: oldImageId } });
+      }
+    }
 
     // Transform data to match expected format
     const transformedUser = {
@@ -356,7 +382,7 @@ exports.deleteUser = async (req, res) => {
     if (!userCheck) {
       return res.status(404).json({ error: 'User not found' });
     }
-
+    
     // Delete user
     await prisma.user.delete({
       where: { id_user: userId }
