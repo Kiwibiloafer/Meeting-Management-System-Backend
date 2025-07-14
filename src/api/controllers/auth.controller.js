@@ -6,10 +6,10 @@ const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 // POST /api/auth/login
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { NIPP, password } = req.body;
     
     const user = await prisma.user.findUnique({
-      where: { email }
+      where: { nipp: parseInt(NIPP) }
     });
     
     if (!user) {
@@ -94,15 +94,15 @@ exports.getProfile = async (req, res) => {
 // POST /api/auth/register
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, NIPP, phone, id_unit, id_role } = req.body;
+    const { name, password, NIPP, phone, id_unit, id_role } = req.body;
     
-    // Check if email already exists
+    // Check if NIPP already exists
     const existingUser = await prisma.user.findUnique({
-      where: { email }
+      where: { nipp: parseInt(NIPP) }
     });
     
     if (existingUser) {
-      return res.status(400).json({ error: "Email already exists" });
+      return res.status(400).json({ error: "NIPP already exists" });
     }
     
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -110,9 +110,8 @@ exports.register = async (req, res) => {
     const newUser = await prisma.user.create({
       data: {
         name,
-        email,
-        password: hashedPassword,
         nipp: parseInt(NIPP),
+        password: hashedPassword,
         phone,
         id_unit: parseInt(id_unit),
         id_role: parseInt(id_role),

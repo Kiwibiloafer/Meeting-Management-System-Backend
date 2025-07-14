@@ -1,6 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,43 +7,25 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ENUM Types
-enum MeetingStatus {
-  confirmed
-  unconfirmed
-  canceled
-}
-
-enum RoomStatus {
-  available
-  unavailable
-}
-
-enum UserStatus {
-  active
-  inactive
-}
-
-// Models
 model Unit {
-  id_unit     Int      @id @default(autoincrement())
+  id_unit     Int      @id(map: "departments_pkey") @default(autoincrement())
   name        String?  @db.VarChar(100)
   description String?
-  users       User[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  users       User[]
 
   @@map("units")
 }
 
 model DetailPermission {
-  id_detail_permission Int      @id @default(autoincrement())
-  detail               String   @db.VarChar(50)
-  permissions          Permission[] @relation("ViewPermission")
+  id_detail_permission Int          @id @default(autoincrement())
+  detail               String       @db.VarChar(50)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
   modifyPermissions    Permission[] @relation("ModifyPermission")
   removePermissions    Permission[] @relation("RemovePermission")
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  permissions          Permission[] @relation("ViewPermission")
 
   @@map("detail_permission")
 }
@@ -65,7 +44,7 @@ model Image {
   path      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  users     User[]   // back relation
+  users     User[]
 
   @@map("images")
 }
@@ -73,9 +52,9 @@ model Image {
 model Location {
   id_location Int      @id @default(autoincrement())
   location    String   @db.VarChar(255)
-  rooms       Room[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  rooms       Room[]
 
   @@map("location")
 }
@@ -83,9 +62,9 @@ model Location {
 model Menu {
   id_menu     Int          @id @default(autoincrement())
   menu        String       @db.VarChar(100)
-  permissions Permission[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+  permissions Permission[]
 
   @@map("menu")
 }
@@ -93,86 +72,102 @@ model Menu {
 model Role {
   id_role     Int          @id @default(autoincrement())
   role_name   String       @unique @db.VarChar(50)
-  users       User[]
-  permissions Permission[]
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
+  permissions Permission[]
+  users       User[]
 
   @@map("roles")
 }
 
 model User {
-  id_user       Int        @id @default(autoincrement())
-  id_unit       Int?
-  id_role       Int?
-  name          String?    @db.VarChar(100)
-  nipp          Int?
-  email         String?    @unique @db.VarChar(100)
-  password      String?    @db.VarChar(100)
-  phone         String?    @db.VarChar(20)
-  status        UserStatus?
-  last_login    DateTime?
-  unit          Unit?      @relation(fields: [id_unit], references: [id_unit])
-  role          Role?      @relation(fields: [id_role], references: [id_role])
-  meetings      Meeting[]
-  id_images     Int?       // new field for profile image
-  image         Image?     @relation(fields: [id_images], references: [id_images])
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  id_user    Int         @id @default(autoincrement())
+  id_unit    Int?
+  id_role    Int?
+  name       String?     @db.VarChar(100)
+  nipp       Int?        @unique(map: "users_nipp_unique")
+  email      String?     @unique @db.VarChar(100)
+  password   String?     @db.VarChar(100)
+  phone      String?     @db.VarChar(20)
+  status     UserStatus?
+  last_login DateTime?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  id_images  Int?
+  meetings   Meeting[]
+  unit       Unit?       @relation(fields: [id_unit], references: [id_unit], map: "users_id_department_fkey")
+  image      Image?      @relation(fields: [id_images], references: [id_images])
+  role       Role?       @relation(fields: [id_role], references: [id_role])
 
   @@map("users")
 }
 
 model Room {
-  id_room       Int        @id @default(autoincrement())
+  id_room       Int         @id @default(autoincrement())
   id_facilities String?
-  name          String?    @db.VarChar(100)
+  name          String?     @db.VarChar(100)
   capacity      Int?
   status        RoomStatus?
   id_location   Int?
   id_images     String?
-  location      Location?  @relation(fields: [id_location], references: [id_location])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
   meetings      Meeting[]
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  location      Location?   @relation(fields: [id_location], references: [id_location])
 
   @@map("rooms")
 }
 
 model Meeting {
-  id_meeting     Int           @id @default(autoincrement())
+  id_meeting     Int            @id @default(autoincrement())
   id_user        Int?
   id_room        Int?
-  title          String?       @db.VarChar(200)
+  title          String?        @db.VarChar(200)
   description    String?
   start_datetime DateTime?
   end_datetime   DateTime?
   status         MeetingStatus?
   participants   Int?
   external       String?
-  user           User?         @relation(fields: [id_user], references: [id_user])
-  room           Room?         @relation(fields: [id_room], references: [id_room])
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  room           Room?          @relation(fields: [id_room], references: [id_room])
+  user           User?          @relation(fields: [id_user], references: [id_user])
 
   @@map("meetings")
 }
 
 model Permission {
-  id_permission     Int              @id @default(autoincrement())
-  id_menu           Int?
-  id_role           Int?
-  add_data          Boolean          @default(false)
-  view_data         Int?
-  modify_data       Int?
-  remove_data       Int?
-  menu              Menu?            @relation(fields: [id_menu], references: [id_menu])
-  role              Role?            @relation(fields: [id_role], references: [id_role])
-  viewPermission    DetailPermission? @relation("ViewPermission", fields: [view_data], references: [id_detail_permission])
-  modifyPermission  DetailPermission? @relation("ModifyPermission", fields: [modify_data], references: [id_detail_permission])
-  removePermission  DetailPermission? @relation("RemovePermission", fields: [remove_data], references: [id_detail_permission])
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
+  id_permission    Int               @id @default(autoincrement())
+  id_menu          Int?
+  id_role          Int?
+  add_data         Boolean           @default(false)
+  view_data        Int?
+  modify_data      Int?
+  remove_data      Int?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  menu             Menu?             @relation(fields: [id_menu], references: [id_menu])
+  role             Role?             @relation(fields: [id_role], references: [id_role])
+  modifyPermission DetailPermission? @relation("ModifyPermission", fields: [modify_data], references: [id_detail_permission])
+  removePermission DetailPermission? @relation("RemovePermission", fields: [remove_data], references: [id_detail_permission])
+  viewPermission   DetailPermission? @relation("ViewPermission", fields: [view_data], references: [id_detail_permission])
 
   @@map("permission")
+}
+
+enum MeetingStatus {
+  confirmed
+  unconfirmed
+  canceled
+}
+
+enum RoomStatus {
+  available
+  unavailable
+}
+
+enum UserStatus {
+  active
+  inactive
 }

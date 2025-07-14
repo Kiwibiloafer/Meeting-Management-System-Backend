@@ -9,6 +9,13 @@ class User {
     return user;
   }
 
+  static async findByNIPP(NIPP) {
+    const user = await prisma.user.findUnique({
+      where: { nipp: parseInt(NIPP) }
+    });
+    return user;
+  }
+
   static async create(email, password) {
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
