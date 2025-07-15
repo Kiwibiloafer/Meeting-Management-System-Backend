@@ -50,4 +50,17 @@ exports.getLandingMeetings = async (req, res) => {
     console.error('Landing meetings error:', error);
     res.status(500).json({ error: 'Failed to fetch landing meetings' });
   }
+};
+
+// GET /api/landing/locations
+exports.getLandingLocations = async (req, res) => {
+  try {
+    const locations = await prisma.location.findMany({
+      select: { id_location: true, location: true }
+    });
+    res.json(locations);
+  } catch (error) {
+    console.error('Landing locations error:', error);
+    res.status(500).json({ error: 'Failed to fetch locations' });
+  }
 }; 
