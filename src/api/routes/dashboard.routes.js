@@ -5,5 +5,7 @@ const dashboardController = require('../controllers/dashboard.controller');
 router.get('/upcoming-meetings', dashboardController.getUpcomingMeetings);
 router.get('/today-meetings', dashboardController.getTodayMeetings);
 router.get('/available-rooms', dashboardController.getAvailableRooms);
+router.get('/summary', dashboardController.getDashboardSummary);
+router.get('/summary-by-date', dashboardController.getDashboardSummaryByDate);
 
 module.exports = router; 
