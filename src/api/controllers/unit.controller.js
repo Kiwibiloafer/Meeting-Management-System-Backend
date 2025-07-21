@@ -17,6 +17,7 @@ exports.getAllUnits = async (req, res) => {
     });
     res.json(units);
   } catch (error) {
+    console.error(error);
     res.status(500).json({ error: 'Failed to fetch units' });
   }
 };
@@ -38,6 +39,7 @@ exports.getUnitById = async (req, res) => {
     if (!unit) return res.status(404).json({ error: 'Unit not found' });
     res.json(unit);
   } catch (error) {
+    console.error(error);
     res.status(500).json({ error: 'Failed to fetch unit' });
   }
 };
@@ -58,6 +60,7 @@ exports.createUnit = async (req, res) => {
     });
     res.status(201).json(unit);
   } catch (error) {
+    console.error(error);
     res.status(500).json({ error: 'Failed to create unit' });
   }
 };
@@ -80,6 +83,7 @@ exports.updateUnit = async (req, res) => {
     });
     res.json(unit);
   } catch (error) {
+    console.error(error);
     if (error.code === 'P2025') return res.status(404).json({ error: 'Unit not found' });
     res.status(500).json({ error: 'Failed to update unit' });
   }
@@ -92,6 +96,7 @@ exports.deleteUnit = async (req, res) => {
     await prisma.unit.delete({ where: { id_unit: id } });
     res.json({ message: 'Unit deleted' });
   } catch (error) {
+    console.error(error);
     if (error.code === 'P2025') return res.status(404).json({ error: 'Unit not found' });
     res.status(500).json({ error: 'Failed to delete unit' });
   }
