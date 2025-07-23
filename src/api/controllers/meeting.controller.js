@@ -58,7 +58,8 @@ exports.getAllMeetings = async (req, res) => {
     const transformedMeetings = meetings.map(meeting => ({
       ...meeting,
       room_name: meeting.room?.name,
-      pic_name: meeting.user?.name
+      pic_name: meeting.user?.name,
+      id_room: meeting.id_room // pastikan id_room ikut di-respond
     }));
 
     res.json(transformedMeetings);
