@@ -263,6 +263,7 @@ exports.createMeeting = async (req, res) => {
 
 // PUT /api/meetings/:id
 exports.updateMeeting = async (req, res) => {
+  console.log('LOG: MASUK CONTROLLER updateMeeting, user:', req.user, 'params:', req.params, 'body:', req.body);
   try {
     const meetingId = parseInt(req.params.id);
     if (isNaN(meetingId)) {
@@ -274,9 +275,21 @@ exports.updateMeeting = async (req, res) => {
       return res.status(400).json({ error: "All fields are required" });
     }
 
-    const permission = req.permission;
+    let permission = req.permission;
     if (!permission) {
-      return res.status(403).json({ error: 'No permission' });
+      // Fallback: ambil permission ulang dari DB jika hilang
+      console.log('LOG: req.permission hilang di controller, ambil ulang dari DB');
+      const prisma = require('../../config/prisma');
+      const userRole = req.user.id_role;
+      // Cari id_menu untuk menu "meetings"
+      const menu = await prisma.menu.findFirst({ where: { menu: 'meetings' } });
+      if (menu && userRole) {
+        permission = await prisma.permission.findFirst({ where: { id_role: userRole, id_menu: menu.id_menu } });
+      }
+      if (!permission) {
+        console.log('LOG: Tetap tidak dapat permission setelah fallback');
+        return res.status(403).json({ error: 'No permission' });
+      }
     }
 
     // Check if meeting exists and user has permission
@@ -299,6 +312,7 @@ exports.updateMeeting = async (req, res) => {
     }
 
     if (!existingMeeting) {
+      console.log('LOG: Meeting not found or no permission to update');
       return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
     }
 
@@ -363,6 +377,7 @@ exports.updateMeeting = async (req, res) => {
     });
 
     res.json(updatedMeeting);
+    console.log('LOG: Update meeting success', updatedMeeting);
   } catch (error) {
     console.error("Error updating meeting:", error);
     res.status(500).json({ error: "Failed to update meeting" });
@@ -411,18 +426,32 @@ exports.cancelMeeting = async (req, res) => {
 
 // DELETE /api/meetings/:id
 exports.deleteMeeting = async (req, res) => {
+  console.log('LOG: MASUK CONTROLLER deleteMeeting, user:', req.user, 'params:', req.params);
   try {
     const meetingId = parseInt(req.params.id);
     if (isNaN(meetingId)) {
       return res.status(400).json({ error: "Invalid meeting id" });
     }
 
-    const permission = req.permission;
+    let permission = req.permission;
     if (!permission) {
-      return res.status(403).json({ error: 'No permission' });
+      // Fallback: ambil permission ulang dari DB jika hilang
+      console.log('LOG: req.permission hilang di controller, ambil ulang dari DB');
+      const prisma = require('../../config/prisma');
+      const userRole = req.user.id_role;
+      // Cari id_menu untuk menu "meetings"
+      const menu = await prisma.menu.findFirst({ where: { menu: 'meetings' } });
+      if (menu && userRole) {
+        permission = await prisma.permission.findFirst({ where: { id_role: userRole, id_menu: menu.id_menu } });
+      }
+      if (!permission) {
+        console.log('LOG: Tetap tidak dapat permission setelah fallback');
+        return res.status(403).json({ error: 'No permission' });
+      }
     }
 
     if (permission.remove_data !== 2) {
+      console.log('LOG: No remove permission in controller');
       return res.status(403).json({ error: 'No remove permission' });
     }
 
@@ -434,6 +463,7 @@ exports.deleteMeeting = async (req, res) => {
     });
 
     if (!existingMeeting) {
+      console.log('LOG: Meeting not found for delete');
       return res.status(404).json({ error: "Meeting not found" });
     }
 
@@ -445,6 +475,7 @@ exports.deleteMeeting = async (req, res) => {
     });
 
     res.json({ message: "Meeting deleted successfully" });
+    console.log('LOG: Delete meeting success', meetingId);
   } catch (error) {
     console.error("Error deleting meeting:", error);
     res.status(500).json({ error: "Failed to delete meeting" });
