@@ -10,6 +10,7 @@ router.get('/by-date', authenticateToken, meetingController.getMeetingsByDate);
 router.get('/schedule', authenticateToken, meetingController.getMeetingSchedule);
 router.get('/:id', authenticateToken, meetingController.getMeetingById);
 router.post('/', authenticateToken, meetingController.createMeeting);
+router.post('/check-conflict', meetingController.checkMeetingConflict);
 router.put('/:id', authenticateToken, meetingController.updateMeeting);
 router.put('/:id/cancel', authenticateToken, meetingController.cancelMeeting);
 router.delete('/:id', authenticateToken, meetingController.deleteMeeting);

@@ -3,6 +3,15 @@ const prisma = require('../../config/prisma');
 // GET /api/meeting-approval - Get meetings that need approval
 exports.getMeetingsForApproval = async (req, res) => {
   try {
+    // Auto-reject expired meetings sebelum fetch data
+    await prisma.meeting.updateMany({
+      where: {
+        status: 'unconfirmed',
+        end_datetime: { lt: new Date() }
+      },
+      data: { status: 'canceled' }
+    });
+
     const permission = req.permission;
     if (!permission) {
       return res.status(403).json({ error: 'No permission' });
@@ -105,6 +114,47 @@ exports.updateMeetingStatus = async (req, res) => {
 
     if (!existingMeeting) {
       return res.status(404).json({ error: "Meeting not found" });
+    }
+
+    // Tambahkan validasi bentrok saat approve
+    if (status === 'confirmed') {
+      const conflict = await prisma.meeting.findFirst({
+        where: {
+          id_room: existingMeeting.id_room,
+          status: 'confirmed',
+          id_meeting: { not: meetingId },
+          OR: [
+            {
+              start_datetime: {
+                lte: existingMeeting.start_datetime,
+                lt: existingMeeting.end_datetime
+              },
+              end_datetime: {
+                gt: existingMeeting.start_datetime
+              }
+            },
+            {
+              start_datetime: {
+                lt: existingMeeting.end_datetime
+              },
+              end_datetime: {
+                gte: existingMeeting.end_datetime
+              }
+            },
+            {
+              start_datetime: {
+                gte: existingMeeting.start_datetime
+              },
+              end_datetime: {
+                lte: existingMeeting.end_datetime
+              }
+            }
+          ]
+        }
+      });
+      if (conflict) {
+        return res.status(400).json({ error: "Room is already booked for the selected time" });
+      }
     }
 
     // Update meeting status
