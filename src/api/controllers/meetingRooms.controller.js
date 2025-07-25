@@ -94,7 +94,9 @@ const getAllMeetingRooms = async (req, res) => {
           name: room.location?.location || 'Unknown Location',
         },
         facilities: facilities,
-        status: isAvailable ? 'available' : 'unavailable',
+        status: room.status === 'unavailable'
+          ? 'unavailable'
+          : (isAvailable ? 'available' : 'fulled'),
         todaysMeetings: todaysMeetings,
         nextMeeting: nextMeeting,
         totalMeetings: room._count.meetings,

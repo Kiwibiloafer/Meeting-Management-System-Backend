@@ -203,9 +203,7 @@ exports.createMeeting = async (req, res) => {
     const conflictingMeetings = await prisma.meeting.findMany({
       where: {
         id_room: parseInt(id_room),
-        status: {
-          in: ['confirmed', 'unconfirmed']
-        },
+        status: 'confirmed', // HANYA cek yang confirmed
         OR: [
           {
             start_datetime: {
@@ -479,5 +477,53 @@ exports.deleteMeeting = async (req, res) => {
   } catch (error) {
     console.error("Error deleting meeting:", error);
     res.status(500).json({ error: "Failed to delete meeting" });
+  }
+}; 
+
+// POST /api/meetings/check-conflict
+exports.checkMeetingConflict = async (req, res) => {
+  try {
+    const { id_room, start_datetime, end_datetime, id_meeting } = req.body;
+    if (!id_room || !start_datetime || !end_datetime) {
+      return res.status(400).json({ error: "id_room, start_datetime, end_datetime are required" });
+    }
+    const conflict = await prisma.meeting.findFirst({
+      where: {
+        id_room: parseInt(id_room),
+        status: 'confirmed',
+        ...(id_meeting ? { id_meeting: { not: parseInt(id_meeting) } } : {}),
+        OR: [
+          {
+            start_datetime: {
+              lte: new Date(start_datetime),
+              lt: new Date(end_datetime)
+            },
+            end_datetime: {
+              gt: new Date(start_datetime)
+            }
+          },
+          {
+            start_datetime: {
+              lt: new Date(end_datetime)
+            },
+            end_datetime: {
+              gte: new Date(end_datetime)
+            }
+          },
+          {
+            start_datetime: {
+              gte: new Date(start_datetime)
+            },
+            end_datetime: {
+              lte: new Date(end_datetime)
+            }
+          }
+        ]
+      }
+    });
+    res.json({ conflict: !!conflict });
+  } catch (error) {
+    console.error("Error checking meeting conflict:", error);
+    res.status(500).json({ error: "Failed to check meeting conflict" });
   }
 }; 
