@@ -154,7 +154,7 @@ exports.getDashboardSummary = async (req, res) => {
     const todayMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endOfDay },
-        status: { in: ['confirmed', 'unconfirmed'] }
+        status: 'confirmed'
       },
       include: {
         room: { select: { name: true, location: { select: { location: true } } } },
@@ -169,7 +169,7 @@ exports.getDashboardSummary = async (req, res) => {
     const upcomingMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endUpcoming },
-        status: { in: ['confirmed', 'unconfirmed'] }
+        status: 'confirmed'
       },
       include: {
         room: { select: { name: true, location: { select: { location: true } } } },
@@ -245,7 +245,7 @@ exports.getDashboardSummaryByDate = async (req, res) => {
     const meetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endOfDay },
-        status: { in: ['confirmed', 'unconfirmed'] }
+        status: 'confirmed'
       },
       include: {
         room: { select: { name: true, location: { select: { location: true } } } },
@@ -266,7 +266,7 @@ exports.getDashboardSummaryByDate = async (req, res) => {
     const upcomingMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gt: endOfDay, lte: endUpcoming },
-        status: { in: ['confirmed', 'unconfirmed'] }
+        status: 'confirmed'
       },
       include: {
         room: { select: { name: true, location: { select: { location: true } } } },
