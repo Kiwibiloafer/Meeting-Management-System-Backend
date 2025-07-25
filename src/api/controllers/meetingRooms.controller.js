@@ -88,7 +88,7 @@ const getAllMeetingRooms = async (req, res) => {
         capacity: room.capacity,
         floor: room.floor || 1, // Default floor if not set
         description: room.description || '',
-        image: room.id_images || '/room1.jpg', // Default image
+        image: room.id_images, // Default image
         location: {
           id: room.location?.id_location,
           name: room.location?.location || 'Unknown Location',
@@ -207,7 +207,7 @@ const getMeetingRoomById = async (req, res) => {
       capacity: meetingRoom.capacity,
       floor: meetingRoom.floor || 1,
       description: meetingRoom.description || '',
-      image: meetingRoom.id_images || '/room1.jpg',
+      image: meetingRoom.id_images,
       location: {
         id: meetingRoom.location?.id_location,
         name: meetingRoom.location?.location || 'Unknown Location',

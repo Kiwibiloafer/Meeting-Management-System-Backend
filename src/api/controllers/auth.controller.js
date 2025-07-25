@@ -126,3 +126,46 @@ exports.register = async (req, res) => {
     res.status(500).json({ error: "Error registering user" });
   }
 }; 
+
+// PATCH /api/auth/profile (update own profile picture and name)
+exports.updateProfile = async (req, res) => {
+  try {
+    const userId = req.user.id_user;
+    let { name } = req.body;
+    let id_images = undefined;
+    if (req.file) {
+      const image = await prisma.image.create({
+        data: { path: req.file.filename },
+        select: { id_images: true }
+      });
+      id_images = image.id_images;
+    }
+    // Get current user for old image cleanup
+    const user = await prisma.user.findUnique({ where: { id_user: userId } });
+    const updateData = {};
+    if (name) updateData.name = name;
+    if (id_images !== undefined) updateData.id_images = id_images;
+    const updatedUser = await prisma.user.update({
+      where: { id_user: userId },
+      data: updateData,
+      select: { id_user: true, name: true, id_images: true }
+    });
+    // Remove old image if replaced
+    if (id_images && user.id_images && user.id_images !== id_images) {
+      const oldImage = await prisma.image.findUnique({ where: { id_images: user.id_images } });
+      if (oldImage) {
+        const fs = require('fs');
+        const path = require('path');
+        const imagePath = path.join(__dirname, '../../../uploads/images', oldImage.path);
+        if (fs.existsSync(imagePath)) {
+          fs.unlinkSync(imagePath);
+        }
+        await prisma.image.delete({ where: { id_images: user.id_images } });
+      }
+    }
+    res.json(updatedUser);
+  } catch (error) {
+    console.error('Error updating profile:', error);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+}; 
