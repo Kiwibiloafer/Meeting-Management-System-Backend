@@ -269,7 +269,10 @@ exports.updateMeeting = async (req, res) => {
     }
 
     const { title, description, start_datetime, end_datetime, id_room, participants, external } = req.body;
+    console.log('LOG: Parsed body data:', { title, description, start_datetime, end_datetime, id_room, participants, external });
+    
     if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
+      console.log('LOG: Missing required fields');
       return res.status(400).json({ error: "All fields are required" });
     }
 
@@ -291,6 +294,8 @@ exports.updateMeeting = async (req, res) => {
     }
 
     // Check if meeting exists and user has permission
+    console.log('LOG: Permission check - modify_data:', permission.modify_data, 'user_id:', req.user.id_user);
+    
     let existingMeeting;
     if (permission.modify_data === 3) {
       existingMeeting = await prisma.meeting.findFirst({
@@ -299,13 +304,16 @@ exports.updateMeeting = async (req, res) => {
           id_user: req.user.id_user
         }
       });
+      console.log('LOG: Found meeting with user ownership:', existingMeeting);
     } else if (permission.modify_data === 2) {
       existingMeeting = await prisma.meeting.findUnique({
         where: {
           id_meeting: meetingId
         }
       });
+      console.log('LOG: Found meeting with admin permission:', existingMeeting);
     } else {
+      console.log('LOG: No modify permission');
       return res.status(403).json({ error: 'No modify permission' });
     }
 
@@ -313,17 +321,20 @@ exports.updateMeeting = async (req, res) => {
       console.log('LOG: Meeting not found or no permission to update');
       return res.status(404).json({ error: "Meeting not found or you don't have permission to update it" });
     }
+    
+    console.log('LOG: Meeting found and permission granted, proceeding with update');
 
     // Check room availability (excluding current meeting)
+    // Only check conflicts with confirmed meetings, not unconfirmed ones
+    console.log('LOG: Checking room availability for room:', id_room, 'meeting:', meetingId, 'time:', start_datetime, 'to', end_datetime);
+    
     const conflictingMeetings = await prisma.meeting.findMany({
       where: {
         id_room: parseInt(id_room),
         id_meeting: {
           not: meetingId
         },
-        status: {
-          in: ['confirmed', 'unconfirmed']
-        },
+        status: 'confirmed', // Only check confirmed meetings
         OR: [
           {
             start_datetime: {
@@ -354,9 +365,14 @@ exports.updateMeeting = async (req, res) => {
       }
     });
 
+    console.log('LOG: Found conflicting meetings:', conflictingMeetings.length, conflictingMeetings);
+
     if (conflictingMeetings.length > 0) {
+      console.log('LOG: Room conflict detected, returning error');
       return res.status(400).json({ error: "Room is not available for the selected time" });
     }
+    
+    console.log('LOG: No conflicts found, proceeding with update');
 
     // Update meeting
     const updatedMeeting = await prisma.meeting.update({
