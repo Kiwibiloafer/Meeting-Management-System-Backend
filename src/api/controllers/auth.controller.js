@@ -21,6 +21,11 @@ exports.login = async (req, res) => {
       return res.status(401).json({ error: "Invalid credentials" });
     }
     
+    // Check user status
+    if (user.status !== 'active') {
+      return res.status(403).json({ error: "User account is inactive. Please contact administrator." });
+    }
+    
     // Update last login
     await prisma.user.update({
       where: { id_user: user.id_user },
