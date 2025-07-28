@@ -89,6 +89,43 @@ exports.getTodayMeetings = async (req, res) => {
   }
 };
 
+// GET /api/dashboard/meeting-dates - Get all dates that have meetings
+exports.getMeetingDates = async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+    
+    // Default to current month if no dates provided
+    const start = startDate ? new Date(startDate) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const end = endDate ? new Date(endDate) : new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0);
+    
+    const meetings = await prisma.meeting.findMany({
+      where: {
+        start_datetime: {
+          gte: start,
+          lte: end
+        },
+        status: 'confirmed'
+      },
+      select: {
+        start_datetime: true
+      },
+      orderBy: {
+        start_datetime: 'asc'
+      }
+    });
+
+    // Extract unique dates
+    const uniqueDates = [...new Set(meetings.map(m => 
+      m.start_datetime.toISOString().split('T')[0]
+    ))];
+
+    res.json({ dates: uniqueDates });
+  } catch (error) {
+    console.error('Error fetching meeting dates:', error);
+    res.status(500).json({ error: 'Failed to fetch meeting dates' });
+  }
+};
+
 exports.getAvailableRooms = async (req, res) => {
   try {
     // Get rooms that are currently booked

@@ -7,5 +7,6 @@ router.get('/today-meetings', dashboardController.getTodayMeetings);
 router.get('/available-rooms', dashboardController.getAvailableRooms);
 router.get('/summary', dashboardController.getDashboardSummary);
 router.get('/summary-by-date', dashboardController.getDashboardSummaryByDate);
+router.get('/meeting-dates', dashboardController.getMeetingDates);
 
 module.exports = router; 
