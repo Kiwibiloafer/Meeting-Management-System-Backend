@@ -3,6 +3,16 @@ const prisma = require('../../config/prisma');
 // GET /api/facilities
 exports.getAllFacilities = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for facilities menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for facilities' });
+    }
+
     const facilities = await prisma.facility.findMany({
       select: {
         id_facilities: true,
@@ -22,6 +32,16 @@ exports.getAllFacilities = async (req, res) => {
 // POST /api/facilities
 exports.createFacility = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has add permission for facilities menu
+    if (permission.add_data !== true) {
+      return res.status(403).json({ error: 'No add permission for facilities' });
+    }
+
     const { name } = req.body;
     if (!name) {
       return res.status(400).json({ error: "Facility name is required" });
@@ -39,6 +59,16 @@ exports.createFacility = async (req, res) => {
 // PUT /api/facilities/:id
 exports.updateFacility = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for facilities menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for facilities' });
+    }
+
     const id = parseInt(req.params.id);
     const { name } = req.body;
     if (!name) {
@@ -61,6 +91,16 @@ exports.updateFacility = async (req, res) => {
 // DELETE /api/facilities/:id
 exports.deleteFacility = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has remove permission for facilities menu
+    if (permission.remove_data !== 2 && permission.remove_data !== 3) {
+      return res.status(403).json({ error: 'No remove permission for facilities' });
+    }
+
     const id = parseInt(req.params.id);
     await prisma.facility.delete({
       where: { id_facilities: id }

@@ -3,6 +3,16 @@ const prisma = require('../../config/prisma');
 // Get all roles
 exports.getAllRoles = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for roles menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for roles' });
+    }
+
     const roles = await prisma.role.findMany({
       select: { id_role: true, role_name: true },
       orderBy: { id_role: 'asc' }
@@ -16,6 +26,16 @@ exports.getAllRoles = async (req, res) => {
 // Get role by id
 exports.getRoleById = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for roles menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for roles' });
+    }
+
     const { id } = req.params;
     const role = await prisma.role.findUnique({
       where: { id_role: parseInt(id) },
@@ -33,6 +53,16 @@ exports.getRoleById = async (req, res) => {
 // Add new role
 exports.createRole = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has add permission for roles menu
+    if (permission.add_data !== true) {
+      return res.status(403).json({ error: 'No add permission for roles' });
+    }
+
     const { name } = req.body;
     if (!name) {
       return res.status(400).json({ error: 'Role name is required' });
@@ -50,6 +80,16 @@ exports.createRole = async (req, res) => {
 // Update role
 exports.updateRole = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for roles menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for roles' });
+    }
+
     const { id } = req.params;
     const { name } = req.body;
     if (!name) {
@@ -72,6 +112,16 @@ exports.updateRole = async (req, res) => {
 // Delete role
 exports.deleteRole = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has remove permission for roles menu
+    if (permission.remove_data !== 2 && permission.remove_data !== 3) {
+      return res.status(403).json({ error: 'No remove permission for roles' });
+    }
+
     const { id } = req.params;
     await prisma.role.delete({
       where: { id_role: parseInt(id) }

@@ -3,6 +3,16 @@ const prisma = require('../../config/prisma');
 // GET /api/units
 exports.getAllUnits = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for units menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for units' });
+    }
+
     const units = await prisma.unit.findMany({
       select: {
         id_unit: true,
@@ -25,6 +35,16 @@ exports.getAllUnits = async (req, res) => {
 // GET /api/units/:id
 exports.getUnitById = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for units menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for units' });
+    }
+
     const id = parseInt(req.params.id);
     const unit = await prisma.unit.findUnique({
       where: { id_unit: id },
@@ -47,6 +67,16 @@ exports.getUnitById = async (req, res) => {
 // POST /api/units
 exports.createUnit = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has add permission for units menu
+    if (permission.add_data !== true) {
+      return res.status(403).json({ error: 'No add permission for units' });
+    }
+
     const { name, description } = req.body;
     const unit = await prisma.unit.create({
       data: { name, description },
@@ -68,6 +98,16 @@ exports.createUnit = async (req, res) => {
 // PUT /api/units/:id
 exports.updateUnit = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for units menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for units' });
+    }
+
     const id = parseInt(req.params.id);
     const { name, description } = req.body;
     const unit = await prisma.unit.update({
@@ -92,6 +132,16 @@ exports.updateUnit = async (req, res) => {
 // DELETE /api/units/:id
 exports.deleteUnit = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has remove permission for units menu
+    if (permission.remove_data !== 2 && permission.remove_data !== 3) {
+      return res.status(403).json({ error: 'No remove permission for units' });
+    }
+
     const id = parseInt(req.params.id);
     await prisma.unit.delete({ where: { id_unit: id } });
     res.json({ message: 'Unit deleted' });

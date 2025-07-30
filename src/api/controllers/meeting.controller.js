@@ -543,3 +543,59 @@ exports.checkMeetingConflict = async (req, res) => {
     res.status(500).json({ error: "Failed to check meeting conflict" });
   }
 }; 
+
+// GET /api/meetings/available-rooms
+exports.getAvailableRooms = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for meetings menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for meetings' });
+    }
+
+    const rooms = await prisma.room.findMany({
+      where: {
+        status: 'available'
+      },
+      include: {
+        location: {
+          select: {
+            id_location: true,
+            location: true,
+            floor: true
+          }
+        }
+      },
+      orderBy: {
+        name: 'asc'
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedRooms = rooms.map(room => ({
+      id: room.id_room,
+      name: room.name,
+      capacity: room.capacity,
+      floor: room.floor || 1,
+      description: room.description || '',
+      image: room.id_images,
+      location: {
+        id: room.location?.id_location,
+        name: room.location?.location || 'Unknown Location',
+        floor: room.location?.floor
+      },
+      status: room.status,
+      createdAt: room.createdAt,
+      updatedAt: room.updatedAt,
+    }));
+
+    res.json(transformedRooms);
+  } catch (error) {
+    console.error("Error fetching available rooms:", error);
+    res.status(500).json({ error: "Failed to fetch available rooms" });
+  }
+}; 

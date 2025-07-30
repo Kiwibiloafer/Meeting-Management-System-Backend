@@ -14,6 +14,16 @@ async function getFacilityNames(id_facilities) {
 // GET /api/rooms
 exports.getAllRooms = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const rooms = await prisma.room.findMany({
       include: {
         location: {
@@ -44,6 +54,16 @@ exports.getAllRooms = async (req, res) => {
 // GET /api/rooms/available
 exports.getAvailableRooms = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const { start, end } = req.query;
     if (!start || !end) {
       return res.status(400).json({ error: "Start and end datetime are required" });
@@ -126,6 +146,16 @@ exports.getAvailableRooms = async (req, res) => {
 // GET /api/rooms/:id
 exports.getRoomById = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const roomId = parseInt(req.params.id);
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
@@ -165,6 +195,16 @@ exports.getRoomById = async (req, res) => {
 // POST /api/rooms
 exports.createRoom = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has add permission for rooms menu
+    if (permission.add_data !== true) {
+      return res.status(403).json({ error: 'No add permission for rooms' });
+    }
+
     const { name, capacity, id_location, status, id_facilities, id_images } = req.body;
     if (!name || !capacity || !id_location || !status || !id_facilities) {
       return res.status(400).json({ error: "All fields are required" });
@@ -194,6 +234,16 @@ exports.createRoom = async (req, res) => {
 // PUT /api/rooms/:id
 exports.updateRoom = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for rooms menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for rooms' });
+    }
+
     const roomId = parseInt(req.params.id);
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
@@ -243,6 +293,16 @@ exports.updateRoom = async (req, res) => {
 // DELETE /api/rooms/:id
 exports.deleteRoom = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has remove permission for rooms menu
+    if (permission.remove_data !== 2 && permission.remove_data !== 3) {
+      return res.status(403).json({ error: 'No remove permission for rooms' });
+    }
+
     const roomId = parseInt(req.params.id);
     if (isNaN(roomId)) {
       return res.status(400).json({ error: "Invalid room id" });
@@ -288,6 +348,80 @@ exports.deleteRoom = async (req, res) => {
     res.status(500).json({ error: "Failed to delete room" });
   }
 }; 
+
+// GET /api/rooms/available-facilities
+exports.getAvailableFacilities = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for rooms menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for rooms' });
+    }
+
+    const facilities = await prisma.facility.findMany({
+      select: { 
+        id_facilities: true, 
+        name: true 
+      },
+      orderBy: { 
+        name: 'asc' 
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedFacilities = facilities.map(facility => ({
+      id_facilities: facility.id_facilities,
+      name: facility.name
+    }));
+
+    res.json(transformedFacilities);
+  } catch (error) {
+    console.error("Error fetching available facilities:", error);
+    res.status(500).json({ error: "Failed to fetch available facilities" });
+  }
+};
+
+// GET /api/rooms/available-locations
+exports.getAvailableLocations = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for rooms menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for rooms' });
+    }
+
+    const locations = await prisma.location.findMany({
+      select: { 
+        id_location: true, 
+        location: true,
+        floor: true
+      },
+      orderBy: { 
+        location: 'asc' 
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedLocations = locations.map(location => ({
+      id_location: location.id_location,
+      location: location.location,
+      floor: location.floor
+    }));
+
+    res.json(transformedLocations);
+  } catch (error) {
+    console.error("Error fetching available locations:", error);
+    res.status(500).json({ error: "Failed to fetch available locations" });
+  }
+};
 
 module.exports.getFacilityNames = getFacilityNames;
 // Jika ada export lain, tambahkan di sini juga 

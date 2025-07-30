@@ -3,6 +3,16 @@ const prisma = require('../../config/prisma');
 // Get all meeting rooms with detailed information
 const getAllMeetingRooms = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const meetingRooms = await prisma.room.findMany({
       include: {
         location: {
@@ -115,6 +125,16 @@ const getAllMeetingRooms = async (req, res) => {
 // Get meeting room by ID with detailed information
 const getMeetingRoomById = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const { id } = req.params;
     
     const meetingRoom = await prisma.room.findUnique({
@@ -233,6 +253,16 @@ const getMeetingRoomById = async (req, res) => {
 // Get meeting room availability for a specific date
 const getMeetingRoomAvailability = async (req, res) => {
   try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has view permission for rooms menu
+    if (permission.view_data !== 2 && permission.view_data !== 3) {
+      return res.status(403).json({ error: 'No view permission for rooms' });
+    }
+
     const { id } = req.params;
     const { date } = req.query;
     

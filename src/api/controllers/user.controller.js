@@ -444,3 +444,75 @@ exports.updateUserStatus = async (req, res) => {
     res.status(500).json({ error: "Failed to update user status" });
   }
 }; 
+
+// GET /api/users/available-roles
+exports.getAvailableRoles = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for users menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for users' });
+    }
+
+    const roles = await prisma.role.findMany({
+      select: { 
+        id_role: true, 
+        role_name: true 
+      },
+      orderBy: { 
+        role_name: 'asc' 
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedRoles = roles.map(role => ({
+      id_role: role.id_role,
+      name: role.role_name
+    }));
+
+    res.json(transformedRoles);
+  } catch (error) {
+    console.error("Error fetching available roles:", error);
+    res.status(500).json({ error: "Failed to fetch available roles" });
+  }
+};
+
+// GET /api/users/available-units
+exports.getAvailableUnits = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has modify permission for users menu
+    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No modify permission for users' });
+    }
+
+    const units = await prisma.unit.findMany({
+      select: { 
+        id_unit: true, 
+        name: true 
+      },
+      orderBy: { 
+        name: 'asc' 
+      }
+    });
+
+    // Transform data to match expected format
+    const transformedUnits = units.map(unit => ({
+      id_unit: unit.id_unit,
+      name: unit.name
+    }));
+
+    res.json(transformedUnits);
+  } catch (error) {
+    console.error("Error fetching available units:", error);
+    res.status(500).json({ error: "Failed to fetch available units" });
+  }
+}; 
