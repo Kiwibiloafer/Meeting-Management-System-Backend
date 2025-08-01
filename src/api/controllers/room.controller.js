@@ -28,7 +28,8 @@ exports.getAllRooms = async (req, res) => {
       include: {
         location: {
           select: {
-            location: true
+            location: true,
+            floor: true
           }
         }
       },
@@ -41,6 +42,7 @@ exports.getAllRooms = async (req, res) => {
     const transformedRooms = await Promise.all(rooms.map(async room => ({
       ...room,
       location: room.location?.location,
+      floor: room.location?.floor,
       facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     })));
 
@@ -120,7 +122,8 @@ exports.getAvailableRooms = async (req, res) => {
       include: {
         location: {
           select: {
-            location: true
+            location: true,
+            floor: true
           }
         }
       },
@@ -133,6 +136,7 @@ exports.getAvailableRooms = async (req, res) => {
     const transformedRooms = await Promise.all(availableRooms.map(async room => ({
       ...room,
       location: room.location?.location,
+      floor: room.location?.floor,
       facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     })));
 
@@ -168,7 +172,8 @@ exports.getRoomById = async (req, res) => {
       include: {
         location: {
           select: {
-            location: true
+            location: true,
+            floor: true
           }
         }
       }
@@ -182,6 +187,7 @@ exports.getRoomById = async (req, res) => {
     const transformedRoom = {
       ...room,
       location: room.location?.location,
+      floor: room.location?.floor,
       facility_name: (await getFacilityNames(room.id_facilities)).join(', ')
     };
 
@@ -409,14 +415,20 @@ exports.getAvailableLocations = async (req, res) => {
       }
     });
 
-    // Transform data to match expected format
+    // Transform data to match expected format and ensure uniqueness
     const transformedLocations = locations.map(location => ({
       id_location: location.id_location,
       location: location.location,
       floor: location.floor
     }));
 
-    res.json(transformedLocations);
+    // Ensure no duplicates based on id_location
+    const uniqueLocations = transformedLocations.filter((location, index, self) => 
+      index === self.findIndex(l => l.id_location === location.id_location)
+    );
+
+    console.log('Backend sending locations:', uniqueLocations); // Debug log
+    res.json(uniqueLocations);
   } catch (error) {
     console.error("Error fetching available locations:", error);
     res.status(500).json({ error: "Failed to fetch available locations" });

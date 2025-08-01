@@ -19,6 +19,7 @@ const getAllMeetingRooms = async (req, res) => {
           select: {
             id_location: true,
             location: true,
+            floor: true
           }
         },
         meetings: {
@@ -96,7 +97,7 @@ const getAllMeetingRooms = async (req, res) => {
         id: room.id_room,
         name: room.name,
         capacity: room.capacity,
-        floor: room.floor || 1, // Default floor if not set
+        floor: room.location?.floor || 1, // Default floor if not set
         description: room.description || '',
         image: room.id_images, // Default image
         location: {
@@ -146,6 +147,7 @@ const getMeetingRoomById = async (req, res) => {
           select: {
             id_location: true,
             location: true,
+            floor: true
           }
         },
         meetings: {
@@ -227,7 +229,7 @@ const getMeetingRoomById = async (req, res) => {
       id: meetingRoom.id_room,
       name: meetingRoom.name,
       capacity: meetingRoom.capacity,
-      floor: meetingRoom.floor || 1,
+      floor: meetingRoom.location?.floor || 1,
       description: meetingRoom.description || '',
       image: meetingRoom.id_images,
       location: {
