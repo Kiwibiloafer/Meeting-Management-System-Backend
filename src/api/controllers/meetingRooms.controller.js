@@ -311,8 +311,87 @@ const getMeetingRoomAvailability = async (req, res) => {
   }
 };
 
+// POST /api/meeting-rooms - Book a meeting room
+const bookMeetingRoom = async (req, res) => {
+  try {
+    const permission = req.permission;
+    if (!permission) {
+      return res.status(403).json({ error: 'No permission' });
+    }
+
+    // Check if user has add permission for rooms menu
+    if (permission.add_data !== true) {
+      return res.status(403).json({ error: 'No add permission for rooms' });
+    }
+
+    const { title, description, start_datetime, end_datetime, id_room, participants, external } = req.body;
+    if (!title || !description || !start_datetime || !end_datetime || !id_room || participants === undefined) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    // Check room availability
+    const conflictingMeetings = await prisma.meeting.findMany({
+      where: {
+        id_room: parseInt(id_room),
+        status: 'confirmed', // HANYA cek yang confirmed
+        OR: [
+          {
+            start_datetime: {
+              lte: new Date(start_datetime),
+              lt: new Date(end_datetime)
+            },
+            end_datetime: {
+              gt: new Date(start_datetime)
+            }
+          },
+          {
+            start_datetime: {
+              lt: new Date(end_datetime)
+            },
+            end_datetime: {
+              gte: new Date(end_datetime)
+            }
+          },
+          {
+            start_datetime: {
+              gte: new Date(start_datetime)
+            },
+            end_datetime: {
+              lte: new Date(end_datetime)
+            }
+          }
+        ]
+      }
+    });
+
+    if (conflictingMeetings.length > 0) {
+      return res.status(400).json({ error: "Room is not available for the selected time" });
+    }
+
+    const newMeeting = await prisma.meeting.create({
+      data: {
+        title,
+        description,
+        start_datetime: new Date(start_datetime),
+        end_datetime: new Date(end_datetime),
+        id_room: parseInt(id_room),
+        id_user: req.user.id_user,
+        status: 'unconfirmed',
+        participants: parseInt(participants),
+        external: external || null
+      }
+    });
+
+    res.status(201).json(newMeeting);
+  } catch (error) {
+    console.error("Error booking meeting room:", error);
+    res.status(500).json({ error: "Failed to book meeting room" });
+  }
+};
+
 module.exports = {
   getAllMeetingRooms,
   getMeetingRoomById,
   getMeetingRoomAvailability,
+  bookMeetingRoom,
 }; 

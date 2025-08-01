@@ -10,7 +10,6 @@ router.get('/by-date', authenticateToken, checkPermission('view'), meetingContro
 router.get('/schedule', authenticateToken, checkPermission('view'), meetingController.getMeetingSchedule);
 router.get('/available-rooms', authenticateToken, checkPermission('modify'), meetingController.getAvailableRooms);
 router.get('/:id', authenticateToken, checkPermission('view'), meetingController.getMeetingById);
-router.post('/', authenticateToken, checkPermission('add'), meetingController.createMeeting);
 router.post('/check-conflict', authenticateToken, checkPermission('add'), meetingController.checkMeetingConflict);
 router.put('/:id', authenticateToken, checkPermission('modify'), meetingController.updateMeeting);
 router.put('/:id/cancel', authenticateToken, checkPermission('modify'), meetingController.cancelMeeting);

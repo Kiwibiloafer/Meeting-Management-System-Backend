@@ -166,21 +166,49 @@ exports.getUserById = async (req, res) => {
 exports.createUser = async (req, res) => {
   try {
     const { name, email, password, phone, id_unit, id_role, NIPP, id_images } = req.body;
+    console.log('DEBUG: Received data:', { name, email, phone, id_unit, id_role, NIPP, id_images });
+    
     if (!name || !email || !password || !phone || !id_unit || !id_role || !NIPP) {
       return res.status(400).json({ error: "All fields are required" });
     }
 
+    // Validate NIPP format
+    const nippNumber = parseInt(NIPP);
+    if (isNaN(nippNumber)) {
+      return res.status(400).json({ error: "NIPP must be a valid number" });
+    }
+
     // Check if email already exists
-    const existingUser = await prisma.user.findUnique({
+    const existingUserByEmail = await prisma.user.findUnique({
       where: { email }
     });
 
-    if (existingUser) {
+    if (existingUserByEmail) {
       return res.status(400).json({ error: "Email already exists" });
+    }
+
+    // Check if NIPP already exists
+    const existingUserByNIPP = await prisma.user.findUnique({
+      where: { nipp: nippNumber }
+    });
+
+    if (existingUserByNIPP) {
+      return res.status(400).json({ error: "NIPP already exists" });
     }
 
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
+
+    console.log('DEBUG: About to create user with data:', {
+      name,
+      email,
+      phone,
+      id_unit: parseInt(id_unit),
+      id_role: parseInt(id_role),
+      nipp: nippNumber,
+      status: 'active',
+      id_images: id_images ? parseInt(id_images) : null
+    });
 
     // Create user
     const newUser = await prisma.user.create({
@@ -191,7 +219,7 @@ exports.createUser = async (req, res) => {
         phone,
         id_unit: parseInt(id_unit),
         id_role: parseInt(id_role),
-        nipp: parseInt(NIPP),
+        nipp: nippNumber,
         status: 'active',
         id_images: id_images ? parseInt(id_images) : null
       },
@@ -207,6 +235,8 @@ exports.createUser = async (req, res) => {
         id_images: true
       }
     });
+
+    console.log('DEBUG: User created successfully:', newUser);
 
     // Transform data to match expected format
     const transformedUser = {
@@ -224,6 +254,23 @@ exports.createUser = async (req, res) => {
     res.status(201).json(transformedUser);
   } catch (error) {
     console.error("Error creating user:", error);
+    console.error("Error details:", {
+      code: error.code,
+      meta: error.meta,
+      message: error.message
+    });
+    
+    // Handle specific Prisma errors
+    if (error.code === 'P2002') {
+      if (error.meta?.target?.includes('email')) {
+        return res.status(400).json({ error: "Email already exists" });
+      } else if (error.meta?.target?.includes('nipp')) {
+        return res.status(400).json({ error: "NIPP already exists" });
+      } else if (error.meta?.target?.includes('id_user')) {
+        return res.status(500).json({ error: "Database error: ID conflict. Please try again." });
+      }
+    }
+    
     res.status(500).json({ error: "Failed to create user" });
   }
 };
@@ -453,9 +500,9 @@ exports.getAvailableRoles = async (req, res) => {
       return res.status(403).json({ error: 'No permission' });
     }
 
-    // Check if user has modify permission for users menu
-    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
-      return res.status(403).json({ error: 'No modify permission for users' });
+    // Check if user has add or modify permission for users menu
+    if (permission.add_data !== true && permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No add or modify permission for users' });
     }
 
     const roles = await prisma.role.findMany({
@@ -489,9 +536,9 @@ exports.getAvailableUnits = async (req, res) => {
       return res.status(403).json({ error: 'No permission' });
     }
 
-    // Check if user has modify permission for users menu
-    if (permission.modify_data !== 2 && permission.modify_data !== 3) {
-      return res.status(403).json({ error: 'No modify permission for users' });
+    // Check if user has add or modify permission for users menu
+    if (permission.add_data !== true && permission.modify_data !== 2 && permission.modify_data !== 3) {
+      return res.status(403).json({ error: 'No add or modify permission for users' });
     }
 
     const units = await prisma.unit.findMany({
