@@ -7,6 +7,9 @@ const { checkPermission } = require('../../middleware/permissionMiddleware');
 // Get all meeting rooms
 router.get('/', authenticateToken, checkPermission('view'), meetingRoomsController.getAllMeetingRooms);
 
+// Book a meeting room
+router.post('/', authenticateToken, checkPermission('add'), meetingRoomsController.bookMeetingRoom);
+
 // Get meeting room availability for specific date (must come before :id route)
 router.get('/:id/availability', authenticateToken, checkPermission('view'), meetingRoomsController.getMeetingRoomAvailability);
 

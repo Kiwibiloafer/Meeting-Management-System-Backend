@@ -87,4 +87,70 @@ function checkPermission(action) {
   };
 }
 
-module.exports = { checkPermission }; 
+function checkAddOrModifyPermission() {
+  return async (req, res, next) => {
+    try {
+      // DEBUG: Log user info
+      console.log('USER DEBUG', req.user);
+      const { id_role } = req.user;
+      // Skip permission check for non-menu endpoints
+      if (
+        req.baseUrl.includes('/api/menu/permissions') ||
+        req.baseUrl.includes('/api/menu/sidebar')
+      ) {
+        return next();
+      }
+      // Ambil segment kedua setelah /api/ (misal: /api/users -> 'users')
+      const segments = req.baseUrl.split('/');
+      let menuName = segments[2];
+
+      // DEBUG LOG
+      console.log('PERMISSION DEBUG', { id_role, menuName });
+
+      // Check permission in database (try raw, then with dashes replaced by spaces)
+      let permission = await prisma.permission.findFirst({
+        where: {
+          id_role: id_role,
+          menu: {
+            menu: menuName
+          }
+        }
+      });
+      if (!permission && menuName.includes('-')) {
+        const altMenuName = menuName.replace(/-/g, ' ');
+        permission = await prisma.permission.findFirst({
+          where: {
+            id_role: id_role,
+            menu: {
+              menu: altMenuName
+            }
+          }
+        });
+      }
+
+      // DEBUG LOG
+      console.log('PERMISSION QUERY RESULT', permission);
+
+      if (!permission) {
+        return res.status(403).json({ error: 'No permission for this menu' });
+      }
+
+      // Check if user has either add or modify permission
+      const hasAddPermission = permission.add_data === true;
+      const hasModifyPermission = permission.modify_data === 2 || permission.modify_data === 3;
+
+      if (!hasAddPermission && !hasModifyPermission) {
+        return res.status(403).json({ error: 'No add or modify permission' });
+      }
+
+      // Simpan permission ke req untuk filtering di controller
+      req.permission = permission;
+      next();
+    } catch (error) {
+      console.error('Permission check error:', error);
+      res.status(500).json({ error: 'Permission check failed' });
+    }
+  };
+}
+
+module.exports = { checkPermission, checkAddOrModifyPermission }; 
