@@ -1,27 +1,51 @@
 const prisma = require('../config/prisma');
 
+// Mapping function to convert route names to menu names
+function getMenuNameFromRoute(routeName) {
+  const routeToMenuMap = {
+    'meetings': 'meeting schedule',
+    'meeting-approval': 'meeting approval',
+    'meeting-rooms': 'meeting rooms',
+    'users': 'users',
+    'roles': 'roles',
+    'units': 'units',
+    'facilities': 'facilities',
+    'locations': 'locations',
+    'rooms': 'rooms',
+    'dashboard': 'dashboard',
+    'landing': 'landing'
+  };
+  
+  return routeToMenuMap[routeName] || routeName;
+}
+
 function checkPermission(action) {
   return async (req, res, next) => {
     try {
       // DEBUG: Log user info
       console.log('USER DEBUG', req.user);
       const { id_role } = req.user;
+      
       // Skip permission check for non-menu endpoints
       if (
         req.baseUrl.includes('/api/menu/permissions') ||
         req.baseUrl.includes('/api/menu/sidebar') ||
-        req.baseUrl.includes('/api/auth/accessible-menus')
+        req.baseUrl.includes('/api/auth/accessible-menus') ||
+        req.baseUrl.includes('/api/auth/profile') ||
+        req.baseUrl.includes('/api/auth/update-profile')
       ) {
         return next();
       }
+      
       // Ambil segment kedua setelah /api/ (misal: /api/users -> 'users')
       const segments = req.baseUrl.split('/');
-      let menuName = segments[2];
+      let routeName = segments[2];
+      let menuName = getMenuNameFromRoute(routeName);
 
       // DEBUG LOG
-      console.log('PERMISSION DEBUG', { id_role, menuName });
+      console.log('PERMISSION DEBUG', { id_role, routeName, menuName });
 
-      // Check permission in database (try raw, then with dashes replaced by spaces)
+      // Check permission in database
       let permission = await prisma.permission.findFirst({
         where: {
           id_role: id_role,
@@ -30,17 +54,6 @@ function checkPermission(action) {
           }
         }
       });
-      if (!permission && menuName.includes('-')) {
-        const altMenuName = menuName.replace(/-/g, ' ');
-        permission = await prisma.permission.findFirst({
-          where: {
-            id_role: id_role,
-            menu: {
-              menu: altMenuName
-            }
-          }
-        });
-      }
 
       // DEBUG LOG
       console.log('PERMISSION QUERY RESULT', permission);
@@ -49,6 +62,7 @@ function checkPermission(action) {
         return res.status(403).json({ 
           error: 'No permission for this menu',
           errorType: 'NO_PERMISSION',
+          routeName: routeName,
           menuName: menuName
         });
       }
@@ -117,21 +131,27 @@ function checkAddOrModifyPermission() {
       // DEBUG: Log user info
       console.log('USER DEBUG', req.user);
       const { id_role } = req.user;
+      
       // Skip permission check for non-menu endpoints
       if (
         req.baseUrl.includes('/api/menu/permissions') ||
-        req.baseUrl.includes('/api/menu/sidebar')
+        req.baseUrl.includes('/api/menu/sidebar') ||
+        req.baseUrl.includes('/api/auth/accessible-menus') ||
+        req.baseUrl.includes('/api/auth/profile') ||
+        req.baseUrl.includes('/api/auth/update-profile')
       ) {
         return next();
       }
+      
       // Ambil segment kedua setelah /api/ (misal: /api/users -> 'users')
       const segments = req.baseUrl.split('/');
-      let menuName = segments[2];
+      let routeName = segments[2];
+      let menuName = getMenuNameFromRoute(routeName);
 
       // DEBUG LOG
-      console.log('PERMISSION DEBUG', { id_role, menuName });
+      console.log('PERMISSION DEBUG', { id_role, routeName, menuName });
 
-      // Check permission in database (try raw, then with dashes replaced by spaces)
+      // Check permission in database
       let permission = await prisma.permission.findFirst({
         where: {
           id_role: id_role,
@@ -140,23 +160,16 @@ function checkAddOrModifyPermission() {
           }
         }
       });
-      if (!permission && menuName.includes('-')) {
-        const altMenuName = menuName.replace(/-/g, ' ');
-        permission = await prisma.permission.findFirst({
-          where: {
-            id_role: id_role,
-            menu: {
-              menu: altMenuName
-            }
-          }
-        });
-      }
 
       // DEBUG LOG
       console.log('PERMISSION QUERY RESULT', permission);
 
       if (!permission) {
-        return res.status(403).json({ error: 'No permission for this menu' });
+        return res.status(403).json({ 
+          error: 'No permission for this menu',
+          routeName: routeName,
+          menuName: menuName
+        });
       }
 
       // Check if user has either add or modify permission
@@ -164,7 +177,11 @@ function checkAddOrModifyPermission() {
       const hasModifyPermission = permission.modify_data === 2 || permission.modify_data === 3;
 
       if (!hasAddPermission && !hasModifyPermission) {
-        return res.status(403).json({ error: 'No add or modify permission' });
+        return res.status(403).json({ 
+          error: 'No add or modify permission',
+          routeName: routeName,
+          menuName: menuName
+        });
       }
 
       // Simpan permission ke req untuk filtering di controller

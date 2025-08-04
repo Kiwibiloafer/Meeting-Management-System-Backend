@@ -231,7 +231,7 @@ exports.getAccessibleMenus = async (req, res) => {
           'locations': '/locations',
           'rooms': '/rooms',
           'meeting rooms': '/meetingrooms',
-          'meetings': '/meetingschedule',
+          'meeting schedule': '/meetingschedule',
           'meeting approval': '/meetingapproval',
           'landing': '/landingpage'
         };

@@ -240,8 +240,8 @@ exports.updateMeeting = async (req, res) => {
       console.log('LOG: req.permission hilang di controller, ambil ulang dari DB');
       const prisma = require('../../config/prisma');
       const userRole = req.user.id_role;
-      // Cari id_menu untuk menu "meetings"
-      const menu = await prisma.menu.findFirst({ where: { menu: 'meetings' } });
+      // Cari id_menu untuk menu "meeting schedule"
+      const menu = await prisma.menu.findFirst({ where: { menu: 'meeting schedule' } });
       if (menu && userRole) {
         permission = await prisma.permission.findFirst({ where: { id_role: userRole, id_menu: menu.id_menu } });
       }
@@ -411,8 +411,8 @@ exports.deleteMeeting = async (req, res) => {
       console.log('LOG: req.permission hilang di controller, ambil ulang dari DB');
       const prisma = require('../../config/prisma');
       const userRole = req.user.id_role;
-      // Cari id_menu untuk menu "meetings"
-      const menu = await prisma.menu.findFirst({ where: { menu: 'meetings' } });
+      // Cari id_menu untuk menu "meeting schedule"
+      const menu = await prisma.menu.findFirst({ where: { menu: 'meeting schedule' } });
       if (menu && userRole) {
         permission = await prisma.permission.findFirst({ where: { id_role: userRole, id_menu: menu.id_menu } });
       }
