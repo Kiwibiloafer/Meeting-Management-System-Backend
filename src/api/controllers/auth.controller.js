@@ -174,3 +174,80 @@ exports.updateProfile = async (req, res) => {
     res.status(500).json({ error: 'Failed to update profile' });
   }
 }; 
+
+// GET /api/auth/accessible-menus
+exports.getAccessibleMenus = async (req, res) => {
+  try {
+    const userId = req.user.id_user;
+    
+    // Get user with role
+    const user = await prisma.user.findUnique({
+      where: { id_user: userId },
+      select: {
+        id_role: true
+      }
+    });
+    
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Get accessible menus for user's role
+    const menus = await prisma.menu.findMany({
+      select: {
+        id_menu: true,
+        menu: true,
+        permissions: {
+          where: {
+            id_role: user.id_role,
+            view_data: {
+              gt: 1
+            }
+          },
+          select: {
+            add_data: true,
+            view_data: true,
+            modify_data: true,
+            remove_data: true
+          }
+        }
+      },
+      orderBy: {
+        id_menu: 'asc'
+      }
+    });
+
+    // Filter menus that have permissions and map to route names
+    const accessibleMenus = menus
+      .filter(menu => menu.permissions.length > 0)
+      .map(menu => {
+        // Map menu names to route paths
+        const menuToRoute = {
+          'dashboard': '/dashboard',
+          'users': '/users',
+          'roles': '/roles',
+          'units': '/units',
+          'facilities': '/facilities',
+          'locations': '/locations',
+          'rooms': '/rooms',
+          'meeting rooms': '/meetingrooms',
+          'meetings': '/meetingschedule',
+          'meeting approval': '/meetingapproval',
+          'landing': '/landingpage'
+        };
+        
+        return {
+          id_menu: menu.id_menu,
+          menu: menu.menu,
+          route: menuToRoute[menu.menu.toLowerCase()] || null,
+          permissions: menu.permissions[0]
+        };
+      })
+      .filter(menu => menu.route !== null); // Only return menus with valid routes
+
+    res.json({ accessibleMenus });
+  } catch (error) {
+    console.error("Error fetching accessible menus:", error);
+    res.status(500).json({ error: "Error fetching accessible menus" });
+  }
+}; 

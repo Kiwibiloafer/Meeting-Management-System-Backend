@@ -9,7 +9,8 @@ function checkPermission(action) {
       // Skip permission check for non-menu endpoints
       if (
         req.baseUrl.includes('/api/menu/permissions') ||
-        req.baseUrl.includes('/api/menu/sidebar')
+        req.baseUrl.includes('/api/menu/sidebar') ||
+        req.baseUrl.includes('/api/auth/accessible-menus')
       ) {
         return next();
       }
@@ -45,33 +46,53 @@ function checkPermission(action) {
       console.log('PERMISSION QUERY RESULT', permission);
 
       if (!permission) {
-        return res.status(403).json({ error: 'No permission for this menu' });
+        return res.status(403).json({ 
+          error: 'No permission for this menu',
+          errorType: 'NO_PERMISSION',
+          menuName: menuName
+        });
       }
 
       // Check specific action permission
       switch (action) {
         case 'view':
           if (permission.view_data === 1) {
-            return res.status(403).json({ error: 'No view permission' });
+            return res.status(403).json({ 
+              error: 'No view permission',
+              errorType: 'NO_VIEW_PERMISSION',
+              menuName: menuName
+            });
           }
           // Simpan permission ke req untuk filtering di controller
           req.permission = permission;
           break;
         case 'add':
           if (!permission.add_data) {
-            return res.status(403).json({ error: 'No add permission' });
+            return res.status(403).json({ 
+              error: 'No add permission',
+              errorType: 'NO_ADD_PERMISSION',
+              menuName: menuName
+            });
           }
           req.permission = permission;
           break;
         case 'modify':
           if (permission.modify_data === 1) {
-            return res.status(403).json({ error: 'No modify permission' });
+            return res.status(403).json({ 
+              error: 'No modify permission',
+              errorType: 'NO_MODIFY_PERMISSION',
+              menuName: menuName
+            });
           }
           req.permission = permission;
           break;
         case 'remove':
           if (permission.remove_data === 1) {
-            return res.status(403).json({ error: 'No remove permission' });
+            return res.status(403).json({ 
+              error: 'No remove permission',
+              errorType: 'NO_REMOVE_PERMISSION',
+              menuName: menuName
+            });
           }
           req.permission = permission;
           break;
@@ -82,7 +103,10 @@ function checkPermission(action) {
       next();
     } catch (error) {
       console.error('Permission check error:', error);
-      res.status(500).json({ error: 'Permission check failed' });
+      res.status(500).json({ 
+        error: 'Permission check failed',
+        errorType: 'PERMISSION_CHECK_ERROR'
+      });
     }
   };
 }

@@ -3,6 +3,30 @@ const prisma = require('../../config/prisma');
 // GET /api/meetings
 exports.getAllMeetings = async (req, res) => {
   try {
+    // Auto-reject expired meetings sebelum fetch data
+    const now = new Date();
+    console.log(`[${now.toISOString()}] Auto-rejecting expired meetings...`);
+    
+    const expiredMeetings = await prisma.meeting.findMany({
+      where: {
+        status: 'unconfirmed',
+        end_datetime: { lt: now }
+      }
+    });
+    
+    if (expiredMeetings.length > 0) {
+      await prisma.meeting.updateMany({
+        where: {
+          status: 'unconfirmed',
+          end_datetime: { lt: now }
+        },
+        data: { status: 'canceled' }
+      });
+      console.log(`[${now.toISOString()}] Auto-rejected ${expiredMeetings.length} expired meetings`);
+    } else {
+      console.log(`[${now.toISOString()}] No expired meetings to auto-reject`);
+    }
+
     const permission = req.permission;
     if (!permission) {
       return res.status(403).json({ error: 'No permission' });

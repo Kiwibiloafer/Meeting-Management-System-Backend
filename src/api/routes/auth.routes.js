@@ -16,6 +16,7 @@ const upload = multer({ storage: storage });
 
 router.post('/login', authController.login);
 router.get('/profile', authenticateToken, authController.getProfile);
+router.get('/accessible-menus', authenticateToken, authController.getAccessibleMenus);
 router.patch('/profile', authenticateToken, upload.single('profilePic'), authController.updateProfile);
 
 module.exports = router; 
