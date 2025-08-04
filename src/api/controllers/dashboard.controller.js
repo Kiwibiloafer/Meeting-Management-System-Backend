@@ -13,7 +13,13 @@ exports.getUpcomingMeetings = async (req, res) => {
       include: {
         room: {
           select: {
-            name: true
+            name: true,
+            location: {
+              select: {
+                location: true,
+                floor: true
+              }
+            }
           }
         },
         user: {
@@ -32,7 +38,8 @@ exports.getUpcomingMeetings = async (req, res) => {
     const transformedMeetings = meetings.map(meeting => ({
       ...meeting,
       room_name: meeting.room?.name,
-      organizer_name: meeting.user?.name
+      organizer_name: meeting.user?.name,
+      location: meeting.room?.location?.floor ? `${meeting.room?.location?.location} (Floor ${meeting.room?.location?.floor})` : meeting.room?.location?.location
     }));
 
     console.log('Query result:', transformedMeetings);
@@ -60,7 +67,13 @@ exports.getTodayMeetings = async (req, res) => {
       include: {
         room: {
           select: {
-            name: true
+            name: true,
+            location: {
+              select: {
+                location: true,
+                floor: true
+              }
+            }
           }
         },
         user: {
@@ -78,7 +91,8 @@ exports.getTodayMeetings = async (req, res) => {
     const transformedMeetings = meetings.map(meeting => ({
       ...meeting,
       room_name: meeting.room?.name,
-      organizer_name: meeting.user?.name
+      organizer_name: meeting.user?.name,
+      location: meeting.room?.location?.floor ? `${meeting.room?.location?.location} (Floor ${meeting.room?.location?.floor})` : meeting.room?.location?.location
     }));
 
     console.log('Query result:', transformedMeetings);
@@ -182,7 +196,11 @@ exports.getAvailableRooms = async (req, res) => {
 exports.getDashboardSummary = async (req, res) => {
   try {
     // 1. Statistik ruangan
-    const totalRooms = await prisma.room.count();
+    const totalRooms = await prisma.room.count({
+      where: {
+        status: 'available'
+      }
+    });
     const today = new Date();
     const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
@@ -191,10 +209,13 @@ exports.getDashboardSummary = async (req, res) => {
     const todayMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endOfDay },
-        status: 'confirmed'
+        status: 'confirmed',
+        room: {
+          status: 'available'
+        }
       },
       include: {
-        room: { select: { name: true, location: { select: { location: true } } } },
+        room: { select: { name: true, location: { select: { location: true, floor: true } } } },
         user: { select: { name: true } }
       },
       orderBy: { start_datetime: 'asc' }
@@ -206,10 +227,13 @@ exports.getDashboardSummary = async (req, res) => {
     const upcomingMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endUpcoming },
-        status: 'confirmed'
+        status: 'confirmed',
+        room: {
+          status: 'available'
+        }
       },
       include: {
-        room: { select: { name: true, location: { select: { location: true } } } },
+        room: { select: { name: true, location: { select: { location: true, floor: true } } } },
         user: { select: { name: true } }
       },
       orderBy: { start_datetime: 'asc' }
@@ -244,7 +268,7 @@ exports.getDashboardSummary = async (req, res) => {
         room: m.room?.name,
         pic: m.user?.name,
         participants: m.participants,
-        location: m.room?.location?.location
+        location: m.room?.location?.floor ? `${m.room?.location?.location} (Floor ${m.room?.location?.floor})` : m.room?.location?.location
       })),
       upcomingMeetings: upcomingMeetings
         .filter(m => m.start_datetime > endOfDay) // exclude today
@@ -256,7 +280,7 @@ exports.getDashboardSummary = async (req, res) => {
           room: m.room?.name,
           pic: m.user?.name,
           participants: m.participants,
-          location: m.room?.location?.location
+          location: m.room?.location?.floor ? `${m.room?.location?.location} (Floor ${m.room?.location?.floor})` : m.room?.location?.location
         }))
     });
   } catch (error) {
@@ -276,16 +300,25 @@ exports.getDashboardSummaryByDate = async (req, res) => {
     console.log('[DASHBOARD] startOfDay:', startOfDay, 'endOfDay:', endOfDay);
 
     // Statistik ruangan
-    const totalRooms = await prisma.room.count();
+    const totalRooms = await prisma.room.count({
+      where: {
+        status: {
+          not: 'unavailable'
+        }
+      }
+    });
 
     // Meetings di tanggal yang dipilih
     const meetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gte: startOfDay, lt: endOfDay },
-        status: 'confirmed'
+        status: 'confirmed',
+        room: {
+          status: 'available'
+        }
       },
       include: {
-        room: { select: { name: true, location: { select: { location: true } } } },
+        room: { select: { name: true, location: { select: { location: true, floor: true } } } },
         user: { select: { name: true } }
       },
       orderBy: { start_datetime: 'asc' }
@@ -303,10 +336,13 @@ exports.getDashboardSummaryByDate = async (req, res) => {
     const upcomingMeetings = await prisma.meeting.findMany({
       where: {
         start_datetime: { gt: endOfDay, lte: endUpcoming },
-        status: 'confirmed'
+        status: 'confirmed',
+        room: {
+          status: 'available'
+        }
       },
       include: {
-        room: { select: { name: true, location: { select: { location: true } } } },
+        room: { select: { name: true, location: { select: { location: true, floor: true } } } },
         user: { select: { name: true } }
       },
       orderBy: { start_datetime: 'asc' }
@@ -341,7 +377,7 @@ exports.getDashboardSummaryByDate = async (req, res) => {
         room: m.room?.name,
         pic: m.user?.name,
         participants: m.participants,
-        location: m.room?.location?.location
+        location: m.room?.location?.floor ? `${m.room?.location?.location} (Floor ${m.room?.location?.floor})` : m.room?.location?.location
       })),
       upcomingMeetings: upcomingMeetings.map(m => ({
         date: m.start_datetime.toISOString().split('T')[0],
@@ -351,7 +387,7 @@ exports.getDashboardSummaryByDate = async (req, res) => {
         room: m.room?.name,
         pic: m.user?.name,
         participants: m.participants,
-        location: m.room?.location?.location
+        location: m.room?.location?.floor ? `${m.room?.location?.location} (Floor ${m.room?.location?.floor})` : m.room?.location?.location
       }))
     });
   } catch (error) {
