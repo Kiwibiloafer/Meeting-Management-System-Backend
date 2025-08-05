@@ -1,16 +1,39 @@
 {
   "name": "meeting-be",
   "version": "1.0.0",
-  "description": "",
+  "description": "MMS-LRT Backend - Meeting Management System",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "seed": "node prisma/seed.js"
+    "seed": "node prisma/seed.js",
+    "setup": "chmod +x scripts/setup-backend.sh && ./scripts/setup-backend.sh",
+
+    "setup:quick": "npm install && npx prisma generate && npx prisma migrate dev && npm run seed",
+    "db:reset": "npx prisma migrate reset",
+    "db:migrate": "npx prisma migrate dev",
+    "db:generate": "npx prisma generate",
+    "db:studio": "npx prisma studio",
+    "db:seed": "npm run seed",
+    "user:create": "node scripts/createUserWithData.js",
+    "user:create:multiple": "node scripts/createUserWithData.js --multiple",
+    "user:create:test-data": "node scripts/createUserWithData.js --test-data",
+    "auto-reject": "node scripts/autoRejectExpiredMeetings.js",
+    "lint": "echo \"No linting configured\"",
+    "build": "echo \"No build step required for Node.js backend\""
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "meeting",
+    "management",
+    "system",
+    "api",
+    "nodejs",
+    "express",
+    "prisma",
+    "postgresql"
+  ],
+  "author": "MMS-LRT Development Team",
   "license": "ISC",
   "dependencies": {
     "@prisma/client": "^6.11.1",
@@ -29,5 +52,14 @@
   },
   "prisma": {
     "seed": "node prisma/seed.js"
-  }
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=6.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kiwibiloafer/Meeting-Management-System-Backend"
+  },
+  "homepage": "https://github.com/Kiwibiloafer/Meeting-Management-System-Backend#readme"
 }
