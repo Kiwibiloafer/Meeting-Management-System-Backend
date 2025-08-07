@@ -28,7 +28,15 @@ exports.getLandingMeetings = async (req, res) => {
       },
       include: {
         room: {
-          select: { name: true, location: { select: { location: true } } }
+          select: { 
+            name: true, 
+            location: { 
+              select: { 
+                location: true, 
+                floor: true 
+              } 
+            } 
+          }
         },
         user: { select: { name: true } }
       },
@@ -39,7 +47,7 @@ exports.getLandingMeetings = async (req, res) => {
       title: m.title,
       time: `${m.start_datetime?.toISOString()} - ${m.end_datetime?.toISOString()}`,
       room: m.room?.name,
-      location: m.room?.location?.location,
+      location: m.room?.location?.floor ? `${m.room?.location?.location} (Floor ${m.room?.location?.floor})` : m.room?.location?.location,
       participants: m.participants,
       pic: m.user?.name,
       description: m.description,
@@ -55,12 +63,26 @@ exports.getLandingMeetings = async (req, res) => {
 // GET /api/landing/locations
 exports.getLandingLocations = async (req, res) => {
   try {
-    const locations = await prisma.location.findMany({
-      select: { id_location: true, location: true }
+    // Get distinct locations to avoid duplicates in filter
+    const locations = await prisma.location.groupBy({
+      by: ['location'],
+      select: {
+        location: true
+      },
+      orderBy: {
+        location: 'asc'
+      }
     });
-    res.json(locations);
+    
+    // Transform to match expected format with id_location
+    const result = locations.map((loc, index) => ({
+      id_location: index + 1, // Use index as id since we're grouping by location
+      location: loc.location
+    }));
+    
+    res.json(result);
   } catch (error) {
     console.error('Landing locations error:', error);
     res.status(500).json({ error: 'Failed to fetch locations' });
   }
-}; 
+};
