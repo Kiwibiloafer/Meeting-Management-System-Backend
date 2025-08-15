@@ -2,8 +2,10 @@
 
 # MMS-LRT Backend Setup Script
 # This script automates the complete setup of the MMS-LRT backend
+# Version: 2.0.0
 
 set -e  # Exit on any error
+set -o pipefail  # Exit on pipe errors
 
 # Colors for output
 RED='\033[0;31m'
@@ -34,27 +36,23 @@ command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
-# Function to check if PostgreSQL is running
+# Function to check if PostgreSQL is running and accessible
 check_postgresql() {
-    if command_exists systemctl; then
-        if systemctl is-active --quiet postgresql; then
-            return 0
-        else
-            return 1
-        fi
-    elif command_exists brew; then
-        if brew services list | grep -q "postgresql.*started"; then
-            return 0
-        else
-            return 1
-        fi
+    print_status "Checking PostgreSQL connection..."
+    
+    # Check if psql is installed
+    if ! command_exists psql; then
+        print_error "PostgreSQL client (psql) is not installed"
+        return 1
+    fi
+    
+    # Try to connect to PostgreSQL
+    if PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d postgres -c "SELECT 1;" >/dev/null 2>&1; then
+        print_success "Successfully connected to PostgreSQL"
+        return 0
     else
-        # Try to connect to PostgreSQL
-        if command_exists psql; then
-            if psql -U postgres -c "SELECT 1;" >/dev/null 2>&1; then
-                return 0
-            fi
-        fi
+        print_error "Failed to connect to PostgreSQL"
+        print_warning "Please ensure PostgreSQL is running and credentials are correct"
         return 1
     fi
 }
@@ -111,27 +109,52 @@ EOF
 setup_database() {
     print_status "Setting up database..."
     
+    # Load environment variables if .env exists
+    if [ -f .env ]; then
+        export $(grep -v '^#' .env | xargs)
+        DB_NAME=$(echo $DATABASE_URL | grep -oP '\/\K[^?]+' || echo 'meeting_db')
+    else
+        DB_NAME="meeting_db"
+    fi
+    
     # Check if database exists
-    if psql -U postgres -lqt | cut -d \| -f 1 | grep -qw meeting_db; then
-        print_warning "Database 'meeting_db' already exists"
+    if PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -lqt | cut -d \| -f 1 | grep -qw "\b${DB_NAME}\b"; then
+        print_warning "Database '${DB_NAME}' already exists"
         read -p "Do you want to reset the database? (y/N): " -n 1 -r
         echo
         if [[ $REPLY =~ ^[Yy]$ ]]; then
             print_status "Dropping existing database..."
-            dropdb -U postgres meeting_db 2>/dev/null || true
+            PGPASSWORD="${DB_PASSWORD}" dropdb -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" "${DB_NAME}" 2>/dev/null || true
             print_status "Creating new database..."
-            createdb -U postgres meeting_db
+            PGPASSWORD="${DB_PASSWORD}" createdb -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" "${DB_NAME}"
         fi
     else
-        print_status "Creating database 'meeting_db'..."
-        createdb -U postgres meeting_db
+        print_status "Creating database '${DB_NAME}'..."
+        PGPASSWORD="${DB_PASSWORD}" createdb -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" "${DB_NAME}" || {
+            print_error "Failed to create database"
+            return 1
+        }
     fi
     
     # Create user if not exists
     print_status "Setting up database user..."
-    sudo -u postgres psql -c "CREATE USER meeting_user WITH PASSWORD 'meeting123';" 2>/dev/null || true
-    sudo -u postgres psql -c "GRANT ALL PRIVILEGES ON DATABASE meeting_db TO meeting_user;" 2>/dev/null || true
-    sudo -u postgres psql -c "ALTER USER meeting_user CREATEDB;" 2>/dev/null || true
+    PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d postgres -c "
+        DO \$\$
+        BEGIN
+            IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'meeting_user') THEN
+                CREATE USER meeting_user WITH PASSWORD 'meeting123';
+            END IF;
+        END
+        \$\$;
+    "
+    
+    # Grant privileges
+    PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -c "
+        GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO meeting_user;
+        GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO meeting_user;
+        GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO meeting_user;
+        ALTER USER meeting_user CREATEDB;
+    "
     
     print_success "Database setup completed"
 }
@@ -203,12 +226,13 @@ create_additional_users() {
 
 # Function to create test data
 create_test_data() {
-    print_status "Creating test data..."
+    print_status "Setting up test data..."
     
-    # Create test data (rooms, facilities, locations)
+    # Create users with different roles
+    print_status "Creating test users and roles..."
     node scripts/createUserWithData.js --test-data
     
-    print_success "Test data created"
+    print_success "Test data setup completed"
 }
 
 # Function to test the setup

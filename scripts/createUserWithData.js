@@ -6,9 +6,9 @@ const prisma = new PrismaClient();
 // Configuration for new user
 const NEW_USER_CONFIG = {
   // User details
-  name: 'Test User',
+  name: 'Admin User',
   nipp: 123321,
-  email: 'test@example.com',
+  email: 'admin@example.com',
   password: 'admin123',
   phone: '081234567890',
   status: 'active',
@@ -35,15 +35,17 @@ async function createUserWithData() {
 
     // 1. Create or find Unit/Department
     console.log('📋 Step 1: Setting up Unit/Department...');
-    let unit = await prisma.unit.findFirst({
+    let unit = await prisma.units.findFirst({
       where: { name: NEW_USER_CONFIG.unitName }
     });
 
     if (!unit) {
-      unit = await prisma.unit.create({
+      unit = await prisma.units.create({
         data: {
           name: NEW_USER_CONFIG.unitName,
-          description: NEW_USER_CONFIG.unitDescription
+          description: NEW_USER_CONFIG.unitDescription,
+          created_at: new Date(),
+          updated_at: new Date()
         }
       });
       console.log(`✅ Created new unit: ${unit.name} (ID: ${unit.id_unit})`);
@@ -53,14 +55,16 @@ async function createUserWithData() {
 
     // 2. Create or find Role
     console.log('\n👤 Step 2: Setting up Role...');
-    let role = await prisma.role.findFirst({
+    let role = await prisma.roles.findFirst({
       where: { role_name: NEW_USER_CONFIG.roleName }
     });
 
     if (!role) {
-      role = await prisma.role.create({
+      role = await prisma.roles.create({
         data: {
-          role_name: NEW_USER_CONFIG.roleName
+          role_name: NEW_USER_CONFIG.roleName,
+          created_at: new Date(),
+          updated_at: new Date()
         }
       });
       console.log(`✅ Created new role: ${role.role_name} (ID: ${role.id_role})`);
@@ -77,12 +81,17 @@ async function createUserWithData() {
     ];
 
     for (const perm of detailPermissions) {
-      await prisma.detailPermission.upsert({
+      await prisma.detail_permission.upsert({
         where: { id_detail_permission: perm.id },
-        update: {},
+        update: {
+          detail: perm.detail,
+          updatedAt: new Date()
+        },
         create: {
           id_detail_permission: perm.id,
-          detail: perm.detail
+          detail: perm.detail,
+          createdAt: new Date(),
+          updatedAt: new Date()
         }
       });
     }
@@ -106,11 +115,22 @@ async function createUserWithData() {
 
     const createdMenus = [];
     for (const menuName of menus) {
-      const menu = await prisma.menu.upsert({
-        where: { menu: menuName },
-        update: {},
-        create: { menu: menuName }
+      const existingMenu = await prisma.menu.findFirst({
+        where: { menu: menuName }
       });
+      
+      let menu;
+      if (!existingMenu) {
+        menu = await prisma.menu.create({
+          data: {
+            menu: menuName,
+            created_at: new Date(),
+            updated_at: new Date()
+          }
+        });
+      } else {
+        menu = existingMenu;
+      }
       createdMenus.push(menu);
     }
     console.log(`✅ Created/found ${createdMenus.length} menus`);
@@ -118,30 +138,43 @@ async function createUserWithData() {
     // 5. Create Permissions for Role
     console.log('\n🔑 Step 5: Setting up Role Permissions...');
     for (const menu of createdMenus) {
-      await prisma.permission.upsert({
+      // Check if permission already exists
+      const existingPermission = await prisma.permission.findFirst({
         where: {
-          id_role_id_menu: {
-            id_role: role.id_role,
-            id_menu: menu.id_menu
-          }
-        },
-        update: {
-          add_data: NEW_USER_CONFIG.permissions.add_data,
-          view_data: NEW_USER_CONFIG.permissions.view_data,
-          modify_data: NEW_USER_CONFIG.permissions.modify_data,
-          remove_data: NEW_USER_CONFIG.permissions.remove_data
-        },
-        create: {
           id_role: role.id_role,
-          id_menu: menu.id_menu,
-          add_data: NEW_USER_CONFIG.permissions.add_data,
-          view_data: NEW_USER_CONFIG.permissions.view_data,
-          modify_data: NEW_USER_CONFIG.permissions.modify_data,
-          remove_data: NEW_USER_CONFIG.permissions.remove_data
+          id_menu: menu.id_menu
         }
       });
+
+      if (existingPermission) {
+        // Update existing permission
+        await prisma.permission.update({
+          where: { id_permission: existingPermission.id_permission },
+          data: {
+            add_data: NEW_USER_CONFIG.permissions.add_data ? 't' : 'f',
+            view_data: NEW_USER_CONFIG.permissions.view_data,
+            modify_data: NEW_USER_CONFIG.permissions.modify_data,
+            remove_data: NEW_USER_CONFIG.permissions.remove_data,
+            updated_at: new Date()
+          }
+        });
+      } else {
+        // Create new permission
+        await prisma.permission.create({
+          data: {
+            id_role: role.id_role,
+            id_menu: menu.id_menu,
+            add_data: NEW_USER_CONFIG.permissions.add_data ? 't' : 'f',
+            view_data: NEW_USER_CONFIG.permissions.view_data,
+            modify_data: NEW_USER_CONFIG.permissions.modify_data,
+            remove_data: NEW_USER_CONFIG.permissions.remove_data,
+            created_at: new Date(),
+            updated_at: new Date()
+          }
+        });
+      }
     }
-    console.log(`✅ Created permissions for role: ${role.role_name}`);
+    console.log(`✅ Created/updated permissions for role: ${role.role_name}`);
 
     // 6. Hash password
     console.log('\n🔒 Step 6: Hashing password...');
@@ -150,37 +183,72 @@ async function createUserWithData() {
 
     // 7. Create User
     console.log('\n👤 Step 7: Creating User...');
-    const user = await prisma.user.create({
-      data: {
-        name: NEW_USER_CONFIG.name,
-        nipp: NEW_USER_CONFIG.nipp,
-        email: NEW_USER_CONFIG.email,
-        password: hashedPassword,
-        phone: NEW_USER_CONFIG.phone,
-        status: NEW_USER_CONFIG.status,
-        id_unit: unit.id_unit,
-        id_role: role.id_role,
-        last_login: new Date()
-      },
-      include: {
-        unit: true,
-        role: true
+    
+    // Check if user already exists
+    let user = await prisma.users.findFirst({
+      where: {
+        OR: [
+          { email: NEW_USER_CONFIG.email },
+          { nipp: NEW_USER_CONFIG.nipp }
+        ]
       }
     });
 
-    console.log(`✅ User created successfully!`);
+    if (!user) {
+      // Create new user
+      user = await prisma.users.create({
+        data: {
+          id_unit: unit.id_unit,
+          id_role: role.id_role,
+          name: NEW_USER_CONFIG.name,
+          nipp: NEW_USER_CONFIG.nipp,
+          email: NEW_USER_CONFIG.email,
+          password: hashedPassword,
+          phone: NEW_USER_CONFIG.phone,
+          status: NEW_USER_CONFIG.status,
+          last_login: new Date(),
+          created_at: new Date(),
+          updated_at: new Date()
+        },
+        include: {
+          units: true,
+          roles: true
+        }
+      });
+      console.log('✅ New user created successfully!');
+    } else {
+      // Update existing user
+      user = await prisma.users.update({
+        where: { id_user: user.id_user },
+        data: {
+          id_unit: unit.id_unit,
+          id_role: role.id_role,
+          name: NEW_USER_CONFIG.name,
+          password: hashedPassword,
+          phone: NEW_USER_CONFIG.phone,
+          status: NEW_USER_CONFIG.status,
+          updated_at: new Date()
+        },
+        include: {
+          units: true,
+          roles: true
+        }
+      });
+      console.log('✅ Existing user updated successfully!');
+    }
+
     console.log(`\n📊 User Details:`);
     console.log(`   Name: ${user.name}`);
     console.log(`   NIPP: ${user.nipp}`);
     console.log(`   Email: ${user.email}`);
     console.log(`   Phone: ${user.phone}`);
-    console.log(`   Unit: ${user.unit.name}`);
-    console.log(`   Role: ${user.role.role_name}`);
+    console.log(`   Unit: ${user.units ? user.units.name : 'N/A'}`);
+    console.log(`   Role: ${user.roles ? user.roles.role_name : 'N/A'}`);
     console.log(`   Status: ${user.status}`);
 
     console.log(`\n🔑 Login Credentials:`);
-    console.log(`   NIPP: ${NEW_USER_CONFIG.nipp}`);
-    console.log(`   Password: ${NEW_USER_CONFIG.password}`);
+    console.log(`   Email: ${NEW_USER_CONFIG.email}`);
+    console.log(`   Password: ${NEW_USER_CONFIG.password} (or your existing password if user was updated)`);
 
     console.log(`\n🎉 User setup completed successfully!`);
     console.log(`\n📝 Next steps:`);
@@ -197,7 +265,7 @@ async function createUserWithData() {
   }
 }
 
-// Function to create multiple users with different roles
+// Function to create multiple users with different roles (optional)
 async function createMultipleUsers() {
   const users = [
     {
@@ -253,81 +321,10 @@ async function createMultipleUsers() {
   }
 }
 
-// Function to create test data (rooms, facilities, locations)
+// Function to create test data (empty as per user request)
 async function createTestData() {
-  console.log('\n🏢 Creating test data (rooms, facilities, locations)...');
-
-  try {
-    // Create facilities
-    const facilities = ['Projector', 'Whiteboard', 'Video Conference', 'Air Conditioner', 'Sound System', 'WiFi'];
-    for (const facilityName of facilities) {
-      await prisma.facility.upsert({
-        where: { name: facilityName },
-        update: {},
-        create: { name: facilityName }
-      });
-    }
-    console.log('✅ Facilities created');
-
-    // Create locations
-    const locations = [
-      { location: 'Head Office', floor: 'Floor 1' },
-      { location: 'Head Office', floor: 'Floor 2' },
-      { location: 'Branch Office', floor: 'Floor 1' },
-      { location: 'Branch Office', floor: 'Floor 2' }
-    ];
-
-    for (const loc of locations) {
-      await prisma.location.upsert({
-        where: { 
-          location_floor: {
-            location: loc.location,
-            floor: loc.floor
-          }
-        },
-        update: {},
-        create: { 
-          location: loc.location,
-          floor: loc.floor
-        }
-      });
-    }
-    console.log('✅ Locations created');
-
-    // Create rooms
-    const rooms = [
-      { name: 'Meeting Room A', capacity: 10, location: 'Head Office', floor: 'Floor 1' },
-      { name: 'Meeting Room B', capacity: 20, location: 'Head Office', floor: 'Floor 1' },
-      { name: 'Conference Room', capacity: 50, location: 'Head Office', floor: 'Floor 2' },
-      { name: 'Training Room', capacity: 30, location: 'Branch Office', floor: 'Floor 1' }
-    ];
-
-    for (const room of rooms) {
-      const location = await prisma.location.findFirst({
-        where: { 
-          location: room.location,
-          floor: room.floor
-        }
-      });
-
-      if (location) {
-        await prisma.room.upsert({
-          where: { name: room.name },
-          update: {},
-          create: {
-            name: room.name,
-            capacity: room.capacity,
-            id_location: location.id_location,
-            status: 'available'
-          }
-        });
-      }
-    }
-    console.log('✅ Rooms created');
-
-  } catch (error) {
-    console.error('❌ Error creating test data:', error);
-  }
+  console.log('\nℹ️  Test data creation skipped as per user request');
+  return;
 }
 
 // Main execution
@@ -338,11 +335,10 @@ async function main() {
     console.log('🚀 Creating multiple users with different roles...');
     await createMultipleUsers();
   } else if (args.includes('--test-data')) {
-    console.log('🚀 Creating test data...');
-    await createTestData();
+    console.log('⚠️  Test data creation is disabled as per user request');
   } else if (args.includes('--all')) {
-    console.log('🚀 Creating everything (users + test data)...');
-    await createTestData();
+    console.log('⚠️  --all flag is disabled as test data creation is not allowed');
+    console.log('🚀 Creating multiple users instead...');
     await createMultipleUsers();
   } else {
     console.log('🚀 Creating single user with complete setup...');

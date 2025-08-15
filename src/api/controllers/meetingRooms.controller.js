@@ -1,7 +1,7 @@
 const prisma = require('../../config/prisma');
 
 // Get all meeting rooms with detailed information
-const getAllMeetingRooms = async (req, res) => {
+exports.getAllMeetingRooms = async (req, res) => {
   try {
     const permission = req.permission;
     if (!permission) {
@@ -124,7 +124,7 @@ const getAllMeetingRooms = async (req, res) => {
 };
 
 // Get meeting room by ID with detailed information
-const getMeetingRoomById = async (req, res) => {
+exports.getMeetingRoomById = async (req, res) => {
   try {
     const permission = req.permission;
     if (!permission) {
@@ -253,7 +253,7 @@ const getMeetingRoomById = async (req, res) => {
 };
 
 // Get meeting room availability for a specific date
-const getMeetingRoomAvailability = async (req, res) => {
+exports.getMeetingRoomAvailability = async (req, res) => {
   try {
     const permission = req.permission;
     if (!permission) {
@@ -312,7 +312,7 @@ const getMeetingRoomAvailability = async (req, res) => {
 };
 
 // POST /api/meeting-rooms - Book a meeting room
-const bookMeetingRoom = async (req, res) => {
+exports.bookMeetingRoom = async (req, res) => {
   try {
     const permission = req.permission;
     if (!permission) {
@@ -388,10 +388,3 @@ const bookMeetingRoom = async (req, res) => {
     res.status(500).json({ error: "Failed to book meeting room" });
   }
 };
-
-module.exports = {
-  getAllMeetingRooms,
-  getMeetingRoomById,
-  getMeetingRoomAvailability,
-  bookMeetingRoom,
-}; 
